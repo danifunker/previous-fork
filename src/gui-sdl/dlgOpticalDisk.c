@@ -10,7 +10,7 @@ const char DlgOpticalDisk_fileid[] = "Previous dlgOpticalDisk.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "mo.h"
 
 
@@ -91,7 +91,7 @@ void DlgOptical_Main(void)
 
 	/* MO disk image: */
 	if (ConfigureParams.MO.drive[0].bDriveConnected && ConfigureParams.MO.drive[0].bDiskInserted) {
-		File_ShrinkName(dlgname_mo[0], ConfigureParams.MO.drive[0].szImageName,
+		FileName_Shrink(dlgname_mo[0], ConfigureParams.MO.drive[0].szImageName,
 						modlg[MODLG_DISKNAME0].w);
 		modlg[MODLG_INSERT0].txt = "Eject";
 	} else {
@@ -101,7 +101,7 @@ void DlgOptical_Main(void)
 	modlg[MODLG_DISKNAME0].txt = dlgname_mo[0];
 #if DUAL_MO_DRIVE
 	if (ConfigureParams.MO.drive[1].bDriveConnected && ConfigureParams.MO.drive[1].bDiskInserted) {
-		File_ShrinkName(dlgname_mo[1], ConfigureParams.MO.drive[1].szImageName,
+		FileName_Shrink(dlgname_mo[1], ConfigureParams.MO.drive[1].szImageName,
 						modlg[MODLG_DISKNAME1].w);
 		modlg[MODLG_INSERT1].txt = "Eject";
 	} else {

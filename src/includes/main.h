@@ -61,26 +61,24 @@ extern "C" {
 #define SIZE_WORD  2
 #define SIZE_LONG  4
 
+/* Process exit values */
+#define QUIT_OK            0
+#define QUIT_ERROR         1    /* Bad command line arguments */
+#define QUIT_MISSING_FILE  2    /* File or directory not found */
+#define QUIT_CPU_HALT      3    /* CPU was halted */
+#define QUIT_TIMEOUT       124  /* Same as coreutils timeout(1) */
 
 extern volatile bool bQuitProgram;
 extern volatile bool bEmulationActive;
 
 extern bool Main_PauseEmulation(bool visualize);
 extern bool Main_UnPauseEmulation(void);
+extern void Main_EventHandler(void);
 extern void Main_Halt(void);
 extern void Main_HaltDialog(void);
-extern void Main_RequestQuit(bool confirm);
-extern void Main_SetQuitValue(int exitval);
 extern void Main_SetRunTimeout(int seconds);
 extern void Main_SetExitFile(const char *path);
-
-/* Process exit values */
-#define QUIT_OK            0
-#define QUIT_ERROR         1    /* bad command line or configuration */
-#define QUIT_MISSING_FILE  2    /* ROM, disk image or directory not found */
-#define QUIT_CPU_HALT      3
-#define QUIT_TIMEOUT       124  /* same as coreutils timeout(1) */
-extern void Main_EventHandler(void);
+extern void Main_RequestQuit(bool confirm, int exitval);
 extern void Main_ErrorExit(const char *msg1, const char *msg2, int errval);
 extern void Main_SpeedReset(void);
 extern const char* Main_SpeedMsg(void);

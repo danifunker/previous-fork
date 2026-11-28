@@ -712,7 +712,7 @@ void KMS_Data_Write(void) {
     Log_Printf(LOG_KMS_REG_LEVEL,"[KMS] Data write at $%08x val=$%08x PC=$%08x\n", IoAccessCurrentAddress, val, m68k_getpc());
     if (kms.status.transmit&TX_LOOP) {
         kms_command_out(kms.command, val);
-    } else {
+    } else if (!ConfigureParams.Boot.bSerialConsole) {
         kms_command_in(kms.command, val);
     }
 }

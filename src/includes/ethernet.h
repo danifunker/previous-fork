@@ -38,21 +38,28 @@ extern void EN_CounterHi_Read(void);
 
 extern uint8_t saved_nibble;
 
-#define EN_BUF_MAX (64*1024)
+/* Largest packet supported by NeXT hardware diagnostics */
+#define EN_PACKET_MAX (256*1024)
+/* Add some extra space for checksum and tailing */
+#define EN_BUF_MAX (EN_PACKET_MAX+32)
 
 typedef struct {
     uint8_t data[EN_BUF_MAX];
     int size;
     int limit;
+    int frag;
+    int count;
 } EthernetBuffer;
 
 extern EthernetBuffer enet_tx_buffer;
 extern EthernetBuffer enet_rx_buffer;
 
-extern void Ethernet_IO_Handler(void);
+extern void Ethernet_RX_Handler(void);
+extern void Ethernet_TX_Handler(void);
 extern void Ethernet_Reset(bool hard);
 extern void Ethernet_UnInit(void);
 extern void enet_receive(uint8_t *pkt, int len);
+extern bool enet_loopback_enabled(void);
 
 /* Turbo ethernet controller */
 extern void EN_Control_Read(void);

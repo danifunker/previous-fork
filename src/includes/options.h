@@ -11,5 +11,6 @@
 #include <stdbool.h>
 
 extern bool Opt_ParseParameters(int argc, const char * const argv[]);
+extern bool Opt_InitLogging(int argc, const char * const argv[]);
 
 #endif /* PREV_OPTIONS_H */

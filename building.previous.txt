@@ -6,14 +6,15 @@ These instructions also apply to building on Linux except that a different
 package manager will be used. macOS comes with some packages pre-installed. On 
 other platforms you might need to also install libpcap, readline and zlib.
 
-1. Install macports:
+1. Installing macports:
    Follow the instructions on https://www.macports.org/ to download and install 
    the macports package manager. If not already installed this includes to also 
    install Xcode developer tools.
 
 2. Installing required packages:
    Download the latest runtime binary of SDL3 from https://www.libsdl.org/ and 
-   copy SDL3.framework to /Library/Frameworks.
+   copy SDL3.framework (from inside SDL3.xcframework/macos-arm64_x86_64) 
+   to ~/Library/Frameworks.
 
    From the command line use the command "port install <package_name>" to 
    install the following packages:
@@ -31,6 +32,20 @@ other platforms you might need to also install libpcap, readline and zlib.
 4. Installing Previous:
    Copy Previous.app from build/src to any target directory. It should now be 
    possible to start and use Previous.app.
+
+
+ Special notes for macOS
+ -----------------------
+
+1. Previous is built as a universal binary for x86_64 and arm64 by default. If 
+   you prefer building Previous for a single architecture only you can pass a 
+   flag to CMake (replace <arch> with x86_64 or arm64):
+      cmake -DCMAKE_OSX_ARCHITECTURES=<arch> ..
+
+2. If you have multiple instances of SDL3 installed on your system you can 
+   make CMake ignore a specific instance by passing the path where it is 
+   installed (this can be combined with the architecture flag or other flags):
+      cmake -DCMAKE_IGNORE_PREFIX_PATH=/path/to/be/ignored ..
 
 
  Special notes for Linux
@@ -84,17 +99,12 @@ replace with these steps:
       cmake .
       make
 
-3. Add SDL3.framework and png.framework to the application bundle:
-   The application bundle Previous.app is located in the src directory of the 
-   source tree. Go inside the application bundle and go to the Contents folder.
-   Copy SDL3.framework and png.framework into the "Frameworks" folder.
-
-4. Sign the application binary:
+3. Sign the application binary:
    Using Terminal go to the MacOS directory inside the application bundle and
    run this command from the command line:
       codesign --force -s - Previous
 
-5. Make a package for distribution:
+4. Make a package for distribution:
    Create a folder named "Previous <version>" and copy Previous.app into it. 
    Copy the following files and folders to the same folder:
       disks

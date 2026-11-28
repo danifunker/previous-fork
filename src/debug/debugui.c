@@ -426,10 +426,17 @@ static int DebugUI_CommandsFromFile(int argc, char *argv[])
  */
 static int DebugUI_QuitEmu(int nArgc, char *psArgv[])
 {
+	int exitval;
+
 	if (nArgc > 2)
 		return DebugUI_PrintCmdHelp(psArgv[0]);
 
-	Main_RequestQuit(false);
+	if (nArgc == 2)
+		exitval = atoi(psArgv[1]);
+	else
+		exitval = QUIT_OK;
+
+	Main_RequestQuit(false, exitval);
 	return DEBUGGER_END;
 }
 
@@ -1061,8 +1068,8 @@ static const dbgcommand_t uicommand[] =
 	{ DebugUI_QuitEmu, NULL,
 	  "quit", "q",
 	  "quit emulator",
-	  "\n"
-	  "\tLeave debugger and quit emulator.",
+	  "[exit value]\n"
+	  "\tLeave debugger and quit emulator with given exit value.",
 	  false }
 };
 

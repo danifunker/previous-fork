@@ -187,6 +187,7 @@ typedef struct
   bool bLoopPot;
   bool bVerbose;
   bool bVisible;
+  bool bSerialConsole;
 } CNF_BOOT;
 
 
@@ -248,12 +249,16 @@ typedef struct {
 } CNF_FLOPPY;
 
 
-/* Serial port (SCC) configuration */
-#define CNF_SCC_CHANNELS 2      /* 0 = channel A, 1 = channel B */
+/* Serial configuration */
+#define SCC_MAX_CHANNELS 2 /* 0 = A, 1 = B */
 typedef struct {
-  bool EnableScc[CNF_SCC_CHANNELS];
-  char SccInFileName[CNF_SCC_CHANNELS][FILENAME_MAX];
-  char SccOutFileName[CNF_SCC_CHANNELS][FILENAME_MAX];
+  bool bEnabled;
+  char szInputName[FILENAME_MAX];
+  char szOutputName[FILENAME_MAX];
+} SERIALCHANNEL;
+
+typedef struct {
+  SERIALCHANNEL channel[SCC_MAX_CHANNELS];
 } CNF_SERIAL;
 
 

@@ -4,11 +4,25 @@
   This file is distributed under the GNU General Public License, version 2
   or at your option any later version. Read the file gpl.txt for details.
 
-  This code processes commands from the Previous control socket / FIFO.
-  Based on Hatari's control.c.
+  This code processes commands from the Previous control socket
+  Based on Hatari's control.c
 */
 const char Control_fileid[] = "Previous control.c";
 
+#include "config.h"
+
+#if HAVE_UNIX_DOMAIN_SOCKETS
+# include <sys/socket.h>
+# include <sys/stat.h>	/* mkfifo() */
+# include <sys/un.h>
+# include <fcntl.h>
+# include <unistd.h>
+# include <sys/select.h>
+#endif
+
+#if HAVE_SYS_TIME_H
+#include <sys/time.h>
+#endif
 #include <assert.h>
 
 #include "main.h"
@@ -21,18 +35,6 @@ const char Control_fileid[] = "Previous control.c";
 #include "str.h"
 #include "timing.h"
 
-#if HAVE_UNIX_DOMAIN_SOCKETS
-# include <sys/socket.h>
-# include <sys/stat.h>	/* mkfifo() */
-# include <sys/un.h>
-# include <fcntl.h>
-# include <unistd.h>
-# include <sys/select.h>
-#endif
-
-#if HAVE_SYS_TIME_H
-# include <sys/time.h>
-#endif
 
 /* Pausing triggered remotely */
 static bool bRemotePaused;
@@ -280,7 +282,7 @@ const char *Control_SetSocket(const char *socketpath)
 	if (ControlFifo) {
 		return "Can't use a FIFO at the same time with a control socket";
 	}
-
+	
 	newsock = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (newsock < 0) {
 		perror("socket creation error");
@@ -296,7 +298,7 @@ const char *Control_SetSocket(const char *socketpath)
 		close(newsock);
 		return "connection to control socket failed";
 	}
-
+				
 	if (ControlSocket) {
 		close(ControlSocket);
 	}
@@ -304,5 +306,6 @@ const char *Control_SetSocket(const char *socketpath)
 	Log_Printf(LOG_INFO, "new control socket is '%s'\n", socketpath);
 	return NULL;
 }
+
 
 #endif /* HAVE_UNIX_DOMAIN_SOCKETS */

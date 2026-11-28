@@ -10,7 +10,7 @@ const char DlgPrinter_fileid[] = "Previous dlgPrinter.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "paths.h"
 
 
@@ -104,7 +104,7 @@ void DlgPrinter_Main(void)
 			break;
 	}
 	
-	File_ShrinkName(dlgprint_dirname, ConfigureParams.Printer.szPrintToFileName,
+	FileName_Shrink(dlgprint_dirname, ConfigureParams.Printer.szPrintToFileName,
 					printerdlg[DLGPRINT_DIRECTORY].w);
 	
 

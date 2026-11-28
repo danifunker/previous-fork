@@ -16,8 +16,9 @@ HOWTO: Run Previous without a window
    dialog is not shown at startup, alerts are only logged, questions are
    answered with "cancel", and a missing ROM, disk image or directory ends
    the program. Give it as the first option: on Windows, an error in
-   a later option (or --help) otherwise ends with "press Enter to exit". Screenshots still work (see below), so the screen of a
-   headless guest can be inspected.
+   a later option (or --help) otherwise ends with "press Enter to exit".
+   Screenshots still work (see below), so the screen of a headless guest can
+   be inspected.
 
 
 HOWTO: Configure the machine from the command line
@@ -27,6 +28,11 @@ HOWTO: Configure the machine from the command line
 
       previous --dialogs off --machine station --memsize 32 \
                --scsi 0=boot.hda --scsi-ro 1=test.img --boot scsi
+
+   Machine types: computer, cube, turbo-cube, station, turbo-station,
+   color-station, turbo-color-station. Boot devices: scsi, mo, floppy,
+   ethernet, or none (stay in the ROM monitor). "previous --help" lists all
+   options.
 
    Use "--saveconfig" to write the resulting configuration and quit.
 
@@ -52,13 +58,21 @@ HOWTO: Connect the serial ports to the host
    --scc-a-in / --scc-a-out and --scc-b-in / --scc-b-out connect the two
    serial ports (ttya and ttyb in NeXTSTEP) to files, FIFOs or tty devices.
    Giving the same tty device for input and output opens it once for both.
-   The output file is created/truncated. When the output is a FIFO, open its
-   reading end before starting Previous.
+   "stdin", "stdout" and "stderr" stand for Previous's own standard files.
+   A terminal is switched to raw mode while Previous runs (no line buffering,
+   no local echo) and restored at the end. When the output is a FIFO, open
+   its reading end before starting Previous.
 
       previous ... --scc-a-out serial.log --exit-on "TESTS PASSED"
 
+   The output file is created or truncated. Create it first ("touch
+   serial.log"): a file that Previous r1874 creates itself gets no access
+   permissions at all (fix with "chmod 600 serial.log").
+
    Reading and writing never wait: when nothing has arrived on the input,
-   the guest simply sees an idle line.
+   the guest simply sees an idle line. Typing Ctrl-A and then x on a serial
+   input quits Previous (exit value 0). Characters are sent to the host with
+   the 8th bit cleared, so the ports are for text, not binary transfers.
 
 
 HOWTO: Use a serial port interactively (step by step)
@@ -82,15 +96,31 @@ HOWTO: Use a serial port interactively (step by step)
       screen /tmp/next-a-term          (quit with Ctrl-A, then K)
 
    In NeXTSTEP this port is /dev/ttya ("Run commands inside a NeXTSTEP
-   guest" below shows one way to get a shell on it). Port B works the same way with --scc-b-in / --scc-b-out (/dev/ttyb).
+   guest" below shows one way to get a shell on it). Port B works the same
+   way with --scc-b-in / --scc-b-out (/dev/ttyb).
 
-   A quick look is also possible with the terminal Previous runs in:
+   The terminal Previous runs in works too:
 
-      previous --log-file prev.log --scc-a-in /dev/stdin --scc-a-out /dev/stdout
+      previous --log-file prev.log --scc-a-in stdin --scc-a-out stdout
 
-   but that terminal only passes on whole lines after Enter, echoes what you
-   type, still shows SDL's messages, and Ctrl-C ends Previous. Use the
-   virtual cable for anything more.
+   Quit with Ctrl-A, x. Previous r1874 leaves that terminal in non-blocking
+   mode when it ends, which can make the next programs run there fail with
+   "Resource temporarily unavailable"; close the window or use the virtual
+   cable if that happens.
+
+
+HOWTO: Use serial port A as the NeXT's console
+
+   With "bSerialConsole = TRUE" in the [Boot] section of the configuration
+   file, the ROM monitor and the boot messages use serial port A instead of
+   the screen and keyboard. Port A must be connected to the host for both
+   directions (otherwise the setting is ignored), the power-on test is
+   skipped, and booting from a disk starts NeXTSTEP in single user mode:
+
+      previous -c console.cfg --scc-a-in /tmp/next-a --scc-a-out /tmp/next-a
+
+   With a FIFO or file as input, ROM monitor commands can be scripted, e.g.
+   printf 'p\r' > to-guest .
 
 
 HOWTO: Control a running Previous
@@ -106,7 +136,9 @@ HOWTO: Control a running Previous
       previous-stop / previous-cont            stop / continue emulation
 
    Screenshots are written to the --screenshot-dir directory (which is also
-   the printer output directory).
+   the printer output directory). Commands are checked several times a
+   second. Output of previous-debug goes to Previous's standard output or
+   log file, not back over the control socket.
 
 
 HOWTO: Run commands inside a NeXTSTEP guest

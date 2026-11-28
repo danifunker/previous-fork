@@ -5,7 +5,6 @@
   or at your option any later version. Read the file gpl.txt for details.
 
   Functions for showing and parsing all of Previous' command line options.
-  Based on Hatari's options.c (same table format, parser and help output).
 
   To add a new option:
   - Add option ID to the enum
@@ -23,82 +22,101 @@ const char Options_fileid[] = "Previous options.c";
 #include "control.h"
 #include "dialog.h"
 #include "file.h"
+#include "filename.h"
 #include "log.h"
 #include "scc.h"
 #include "str.h"
 #include "debugui.h"
-
 #ifdef WIN32
 #include "gui-win/opencon.h"
 #endif
 
 
+/* Opt_StrCpy() option types.
+ *
+ * If both a dir/file string and a bool enabling given device are
+ * provided, "" / "none" as dir/file string disables given device
+ */
+typedef enum {
+	CHECK_NONE,	/* create file if it does not exist */
+	CHECK_FILE,	/* given file needs to exist */
+	CHECK_DIR	/* given dir needs to exist */
+} fs_check_t;
+
+
 /*  List of supported options. */
-enum {
-	OPT_HEADER,	/* options section header */
-	OPT_HELP,		/* general options */
+typedef enum {
+	OPT_HEADER,      /* options section header */
+
+	OPT_HELP,        /* general options */
 	OPT_VERSION,
 	OPT_CONFIRMQUIT,
 	OPT_CONFIGFILE,
-	OPT_SAVECONFIG,
 	OPT_DIALOGS,
 
-	OPT_MACHINE,		/* system options */
+	OPT_MACHINE,     /* system options */
 	OPT_ROM,
 	OPT_MEMSIZE,
 	OPT_REALTIME,
 
-	OPT_FULLSCREEN,		/* display options */
+	OPT_FULLSCREEN,  /* display options */
 	OPT_WINDOW,
 	OPT_STATUSBAR,
 	OPT_SCRSHOT_DIR,
 
-	OPT_SOUND,		/* sound options */
+	OPT_SOUND,       /* sound options */
 
-	OPT_BOOT,		/* boot options */
+	OPT_BOOT,        /* boot options */
 
-	OPT_SCSI,		/* disk options */
+	OPT_SCSI,        /* scsi disk options */
 	OPT_SCSI_RO,
-	OPT_CDROM,
-	OPT_MO,
-	OPT_MO_RO,
-	OPT_FLOPPY,
+	OPT_SCSI_CDROM,
+	OPT_SCSI_FLP,
+	OPT_SCSI_FLP_RO,
 
-	OPT_ETHERNET,		/* network options */
+	OPT_MO,          /* mo disk options */
+	OPT_MO_RO,
+
+	OPT_FLOPPY,      /* floppy disk options*/
+	OPT_FLOPPY_RO,
+
+	OPT_ETHERNET,    /* network options */
 	OPT_NFS,
 
-	OPT_SCCA_IN,		/* serial port options */
+	OPT_SCCA_IN,     /* serial port options */
 	OPT_SCCA_OUT,
 	OPT_SCCB_IN,
 	OPT_SCCB_OUT,
 
-	OPT_TRACE,		/* debug options */
+	OPT_TRACE,       /* debug options */
 	OPT_TRACEFILE,
 	OPT_MSG_REPEAT,
 	OPT_PARSE,
+	OPT_SAVECONFIG,
 	OPT_CONTROLSOCKET,
 	OPT_CMDFIFO,
 	OPT_LOGFILE,
 	OPT_LOGLEVEL,
 	OPT_ALERTLEVEL,
 
-	OPT_TIMEOUT,		/* unattended run options */
+	OPT_TIMEOUT,     /* unattended run options */
 	OPT_EXITWHEN,
 	OPT_EXITON,
 
+	/* needs to be after last valid option, to terminate options help */
 	OPT_ERROR,
 	OPT_CONTINUE
-};
+} opt_id_t;
 
 typedef struct {
-	unsigned int id;	/* option ID */
+	opt_id_t id;		/* option ID */
 	const char *chr;	/* short option */
 	const char *str;	/* long option */
 	const char *arg;	/* type name for argument, if any */
 	const char *desc;	/* option description */
 } opt_t;
 
-/* it's easier to edit these if they are kept in the same order as the enums */
+/* These should be kept in the same order as the enums */
 static const opt_t PreviousOptions[] = {
 
 	{ OPT_HEADER, NULL, NULL, NULL, "General" },
@@ -110,18 +128,16 @@ static const opt_t PreviousOptions[] = {
 	  "<bool>", "Whether Previous confirms quit" },
 	{ OPT_CONFIGFILE, "-c", "--configfile",
 	  "<file>", "Read (additional) configuration values from <file>" },
-	{ OPT_SAVECONFIG, NULL, "--saveconfig",
-	  NULL, "Save current Previous configuration and exit" },
 	{ OPT_DIALOGS, NULL, "--dialogs",
 	  "<bool>", "Whether GUI dialogs may be shown (off for unattended runs)" },
 
 	{ OPT_HEADER, NULL, NULL, NULL, "System" },
 	{ OPT_MACHINE, NULL, "--machine",
-	  "<x>", "Machine type (x = cube030/cube/cube-turbo/station/station-turbo/station-color/station-turbo-color)" },
+	  "<x>", "Machine type (x=computer/cube/turbo-cube/station/turbo-station/color-station/turbo-color-station)" },
 	{ OPT_ROM, NULL, "--rom",
 	  "<file>", "Use ROM image <file> for the selected machine type" },
 	{ OPT_MEMSIZE, NULL, "--memsize",
-	  "<x>", "Memory size in MiB, split over the 4 banks (multiple of 4)" },
+	  "<n>", "Memory size in MiB, split over the 4 banks (multiple of 4)" },
 	{ OPT_REALTIME, NULL, "--realtime",
 	  "<bool>", "Use realtime mode" },
 
@@ -141,21 +157,31 @@ static const opt_t PreviousOptions[] = {
 
 	{ OPT_HEADER, NULL, NULL, NULL, "Boot" },
 	{ OPT_BOOT, NULL, "--boot",
-	  "<x>", "Boot device (x = rom/scsi/ethernet/mo/floppy)" },
+	  "<x>", "Boot device (x=scsi/mo/floppy/ethernet/none)" },
 
-	{ OPT_HEADER, NULL, NULL, NULL, "Disk" },
+	{ OPT_HEADER, NULL, NULL, NULL, "SCSI disk" },
 	{ OPT_SCSI, NULL, "--scsi",
-	  "<id>=<file>", "Attach hard disk image <file> as SCSI target <id> (0-6)" },
+	  "<n>=<file>", "Attach hard disk image <file> as SCSI target <n> (0-7)" },
 	{ OPT_SCSI_RO, NULL, "--scsi-ro",
-	  "<id>=<file>", "Same as --scsi, but write protected" },
-	{ OPT_CDROM, NULL, "--cdrom",
-	  "<id>=<file>", "Attach CD-ROM image <file> as SCSI target <id> (0-6)" },
+	  "<n>=<file>", "Same as --scsi, but write protected" },
+	{ OPT_SCSI_CDROM, NULL, "--scsi-cdrom",
+	  "<n>=<file>", "Attach CD-ROM image <file> as SCSI target <n> (0-7)" },
+	{ OPT_SCSI_FLP, NULL, "--scsi-floppy",
+	  "<n>=<file>", "Attach floppy image <file> as SCSI target <n> (0-7)" },
+	{ OPT_SCSI_FLP_RO, NULL, "--scsi-floppy-ro",
+	  "<n>=<file>", "Same as --scsi-floppy, but write protected" },
+
+	{ OPT_HEADER, NULL, NULL, NULL, "Magneto-optical disk" },
 	{ OPT_MO, NULL, "--mo",
 	  "<n>=<file>", "Insert magneto-optical disk image <file> in drive <n> (0-1)" },
 	{ OPT_MO_RO, NULL, "--mo-ro",
 	  "<n>=<file>", "Same as --mo, but write protected" },
+
+	{ OPT_HEADER, NULL, NULL, NULL, "Floppy disk" },
 	{ OPT_FLOPPY, NULL, "--floppy",
 	  "<n>=<file>", "Insert floppy image <file> in drive <n> (0-1)" },
+	{ OPT_FLOPPY_RO, NULL, "--floppy-ro",
+	  "<n>=<file>", "Same as --floppy, but write protected" },
 
 	{ OPT_HEADER, NULL, NULL, NULL, "Network" },
 	{ OPT_ETHERNET, NULL, "--ethernet",
@@ -182,6 +208,8 @@ static const opt_t PreviousOptions[] = {
 	  NULL, "Toggle log/trace message repeats (default=suppress)" },
 	{ OPT_PARSE, NULL, "--parse",
 	  "<file>", "Parse/execute debugger commands from <file>" },
+	{ OPT_SAVECONFIG, NULL, "--saveconfig",
+	  NULL, "Save current Previous configuration and exit" },
 #if HAVE_UNIX_DOMAIN_SOCKETS
 	{ OPT_CONTROLSOCKET, NULL, "--control-socket",
 	  "<file>", "Previous connects to given socket for commands" },
@@ -197,7 +225,7 @@ static const opt_t PreviousOptions[] = {
 
 	{ OPT_HEADER, NULL, NULL, NULL, "Unattended run" },
 	{ OPT_TIMEOUT, NULL, "--timeout",
-	  "<x>", "Quit after <x> seconds (exit value 124)" },
+	  "<n>", "Quit after <n> seconds (exit value 124)" },
 	{ OPT_EXITWHEN, NULL, "--exit-when",
 	  "<file>", "Quit as soon as <file> exists (exit value 0)" },
 	{ OPT_EXITON, NULL, "--exit-on",
@@ -340,12 +368,12 @@ static void Opt_ShowHelp(void)
 		opt = Opt_ShowHelpSection(opt);
 	}
 	printf("\nSpecial option values:\n"
-	       "<bool>\tDisable by using 'n', 'no', 'off', 'false', or '0'\n"
-	       "\tEnable by using 'y', 'yes', 'on', 'true' or '1'\n"
-	       "<file>\tSetting the file to 'none' disables given device or disk\n"
+	       "<bool>  Disable by using 'n', 'no', 'off', 'false', or '0'\n"
+	       "        Enable by using 'y', 'yes', 'on', 'true' or '1'\n"
+	       "<file>  Setting the file to 'none' disables given device or disk\n"
 	       "\nExit values:\n"
-	       "\t%d = ok, %d = bad option or configuration, %d = missing file,\n"
-	       "\t%d = CPU halted, %d = --timeout reached\n",
+	       "        %d = ok, %d = bad option or configuration, %d = missing file,\n"
+	       "        %d = cpu halted, %d = timeout reached\n",
 	       QUIT_OK, QUIT_ERROR, QUIT_MISSING_FILE, QUIT_CPU_HALT, QUIT_TIMEOUT);
 }
 
@@ -357,9 +385,11 @@ static void Opt_ShowHelp(void)
  * otherwise 'value' is show as the option user gave.
  * Return false if error string was given, otherwise true
  */
-static bool Opt_ShowError(unsigned int optid, const char *value, const char *error)
+static bool Opt_ShowError(int optid, const char *value, const char *error)
 {
 	const opt_t *opt;
+
+	assert(optid > 0);  /* enum zero is OPT_HEADER */
 
 	Opt_ShowVersion();
 	printf("Usage:\n previous [options]\n\n"
@@ -375,7 +405,10 @@ static bool Opt_ShowError(unsigned int optid, const char *value, const char *err
 		{
 			for (opt = PreviousOptions; opt->id != OPT_ERROR; opt++)
 			{
-				if (optid == opt->id)
+				/* enum signedness is implementation dependent,
+				 * only in C23 one could specify enum type
+				 */
+				if ((opt_id_t)optid == opt->id)
 					break;
 			}
 			if (value != NULL)
@@ -396,14 +429,13 @@ static bool Opt_ShowError(unsigned int optid, const char *value, const char *err
 	return true;
 }
 
-
 /**
  * If 'conf' given, set it:
  * - true if given option 'arg' is y/yes/on/true/1
  * - false if given option 'arg' is n/no/off/false/0
- * Return false for any other value, otherwise true
+ * Return false for any other value + show error, otherwise return true
  */
-static bool Opt_Bool(const char *arg, int optid, bool *conf)
+static bool Opt_Bool(const char *arg, opt_id_t optid, bool *conf)
 {
 	const char *enablers[] = { "y", "yes", "on", "true", "1", NULL };
 	const char *disablers[] = { "n", "no", "off", "false", "0", NULL };
@@ -444,7 +476,6 @@ static bool Opt_Bool(const char *arg, int optid, bool *conf)
 	return Opt_ShowError(optid, orig, "Not a <bool> value");
 }
 
-
 /**
  * Parse "<drive>=<value>". If single digit "<drive>" and/or '=' missing,
  * assume drive ID 0, and interpret whole arg as "<value>".
@@ -463,17 +494,67 @@ static const char *Opt_DriveValue(const char *arg, int *drive)
 
 
 /**
+ * checks str argument against options of type "--option<digit>".
+ * If match is found, returns ID for that, otherwise OPT_CONTINUE
+ * and OPT_ERROR for errors.
+ */
+static opt_id_t Opt_CheckBracketValue(const opt_t *opt, const char *str)
+{
+	const char *bracket, *optstr;
+	size_t offset;
+	int digit, i;
+
+	if (!opt->str)
+	{
+		return OPT_CONTINUE;
+	}
+	bracket = strchr(opt->str, '<');
+	if (!bracket)
+	{
+		return OPT_CONTINUE;
+	}
+	offset = bracket - opt->str;
+	if (strncmp(opt->str, str, offset) != 0)
+	{
+		return OPT_CONTINUE;
+	}
+	digit = str[offset] - '0';
+	if (digit < 0 || digit > 9)
+	{
+		return OPT_CONTINUE;
+	}
+	if (str[offset+1])
+	{
+		return OPT_CONTINUE;
+	}
+	optstr = opt->str;
+	for (i = 0; opt->str == optstr; opt++, i++)
+	{
+		if (i == digit)
+		{
+			return opt->id;
+		}
+	}
+	/* fprintf(stderr, "opt: %s (%d), str: %s (%d), digit: %d\n",
+		opt->str, offset+1, str, strlen(str), digit);
+	 */
+	return OPT_ERROR;
+}
+
+
+/**
  * matches string under given index in the argv against all Previous
  * short and long options. If match is found, returns ID for that,
  * otherwise shows help and returns OPT_ERROR.
  *
- * Checks also that if option is supposed to have argument,
- * whether there's one.
+ * If option is supposed to have argument, checks that there's one,
+ * and increments index accordingly on success.
  */
-static int Opt_WhichOption(int argc, const char * const argv[], int idx)
+static opt_id_t Opt_WhichOption(int argc, const char * const argv[], int *idx)
 {
 	const opt_t *opt;
-	const char *str = argv[idx];
+	const char *str = argv[*idx];
+	opt_id_t id;
 
 	for (opt = PreviousOptions; opt->id != OPT_ERROR; opt++)
 	{
@@ -481,89 +562,97 @@ static int Opt_WhichOption(int argc, const char * const argv[], int idx)
 		if (!((opt->str && !strcmp(str, opt->str)) ||
 		      (opt->chr && !strcmp(str, opt->chr))))
 		{
-			continue;
+			/* no, maybe name<digit> matches? */
+			id = Opt_CheckBracketValue(opt, str);
+			if (id == OPT_CONTINUE)
+			{
+				continue;
+			}
+			if (id == OPT_ERROR)
+			{
+				break;
+			}
 		}
 		/* matched, check args */
 		if (opt->arg)
 		{
-			if (idx+1 >= argc)
+			int argi = *idx + 1;
+			if (argi >= argc)
 			{
 				Opt_ShowError(opt->id, NULL, "Missing argument");
 				return OPT_ERROR;
 			}
-			/* early check for bools */
-			if (strcmp(opt->arg, "<bool>") == 0)
-			{
-				if (!Opt_Bool(argv[idx+1], opt->id, NULL))
-				{
-					return OPT_ERROR;
-				}
-			}
+			*idx = argi;
 		}
 		return opt->id;
 	}
-	Opt_ShowError(OPT_ERROR, argv[idx], "Unrecognized option");
+	Opt_ShowError(OPT_ERROR, argv[*idx], "Unrecognized option");
 	return OPT_ERROR;
 }
 
 
-typedef enum {
-	CHECK_NONE,
-	CHECK_FILE,
-	CHECK_DIR
-} fs_check_t;
-
 /**
- * When 'check' is set, check whether given 'src' exists before copying
- * 'src' to 'dst'. Otherwise just copy option 'src' string to 'dst'.
- * If a pointer to (bool) 'option' is given, set that option to true.
- * - However, if src is "none", leave dst unmodified & set option to false.
- *   ("none" is used to disable options related to file arguments)
- * Relative paths are made absolute, since the working directory may change.
+ * Copy option 'path' value to 'dst' string, unless 'check' is requested
+ * and given item does not exist.
+ *
+ * If a pointer to (bool) 'enabled' variable is given, set that true,
+ * unless 'path' is "" (or "none"), in which case 'dst' is left unmodified,
+ * and  'enabled' (= bool enabling given device) is set to false.
+ *
  * Return false if there were errors, otherwise true
  */
-static bool Opt_StrCpy(int optid, fs_check_t check, char *dst, const char *src, size_t dstlen, bool *option)
+static bool Opt_StrCpy(opt_id_t optid, fs_check_t check, char *dst, const char *path, size_t dstlen, bool *enabled)
 {
-	if (option)
-	{
-		*option = false;
-		if(strcasecmp(src, "none") == 0)
-		{
-			return true;
-		}
-	}
-	if (strlen(src) >= dstlen)
-	{
-		return Opt_ShowError(optid, src, "Path too long!");
-	}
+	const char *error = NULL;
 
 	switch (check)
 	{
 	case CHECK_NONE:
 		break;
 	case CHECK_FILE:
-		if (!File_Exists(src))
+		if (!File_Exists(path))
 		{
-			return Opt_ShowError(optid, src, "Given file doesn't exist or permissions prevent access to it!");
+			error = "Given file does not exist, or permissions prevent access to it!";
 		}
 		break;
 	case CHECK_DIR:
-		if (!File_DirExists(src))
+		if (!File_DirExists(path))
 		{
-			return Opt_ShowError(optid, src, "Given directory doesn't exist or permissions prevent access to it!");
+			error = "Given directory does not exist, or permissions prevent access to it!";
 		}
 		break;
 	}
 
-	if (option)
+	if (enabled)
 	{
-		*option = true;
+		*enabled = false;
+		if(!*path)
+		{
+			/* "" disables unconditionally */
+			return true;
+		}
+		if (error)
+		{
+			/* "none" disables when item does not exist */
+			if (strcasecmp(path, "none") == 0)
+			{
+				return true;
+			}
+			return Opt_ShowError(optid, path, error);
+		}
+		/* no error => enable device option */
+		*enabled = true;
 	}
-	strcpy(dst, src);
-	if (check != CHECK_NONE || dst[0] != '/')
+	else if (error)
 	{
-		File_MakeAbsoluteName(dst);
+		return Opt_ShowError(optid, path, error);
 	}
+
+	if (strlen(path) >= dstlen)
+	{
+		return Opt_ShowError(optid, path, "Path too long!");
+	}
+	strcpy(dst, path);
 	return true;
 }
 
@@ -579,13 +668,13 @@ static bool Opt_SetMachine(const char *arg)
 		MACHINETYPE type;
 		bool turbo, color;
 	} machines[] = {
-		{ "cube030",             NEXT_CUBE030, false, false },
+		{ "computer",            NEXT_CUBE030, false, false },
 		{ "cube",                NEXT_CUBE040, false, false },
-		{ "cube-turbo",          NEXT_CUBE040, true,  false },
+		{ "turbo-cube",          NEXT_CUBE040, true,  false },
 		{ "station",             NEXT_STATION, false, false },
-		{ "station-turbo",       NEXT_STATION, true,  false },
-		{ "station-color",       NEXT_STATION, false, true  },
-		{ "station-turbo-color", NEXT_STATION, true,  true  },
+		{ "color-station",       NEXT_STATION, false, true  },
+		{ "turbo-station",       NEXT_STATION, true,  false },
+		{ "turbo-color-station", NEXT_STATION, true,  true  }
 	};
 	int i;
 
@@ -621,7 +710,7 @@ static bool Opt_SetScsi(int optid, const char *arg, SCSI_DEVTYPE type, bool ro)
 	const char *path = Opt_DriveValue(arg, &id);
 	SCSIDISK *disk;
 
-	if (id < 0 || id >= ESP_MAX_DEVS)
+	if (id < 0 || id >= ESP_MAX_DEVS + 1)
 	{
 		return Opt_ShowError(optid, arg, "Invalid SCSI target ID");
 	}
@@ -658,7 +747,7 @@ static bool Opt_SetMO(int optid, const char *arg, bool ro)
 	return true;
 }
 
-static bool Opt_SetFloppy(const char *arg)
+static bool Opt_SetFloppy(int optid, const char *arg, bool ro)
 {
 	int n;
 	const char *path = Opt_DriveValue(arg, &n);
@@ -666,16 +755,17 @@ static bool Opt_SetFloppy(const char *arg)
 
 	if (n < 0 || n >= FLP_MAX_DRIVES)
 	{
-		return Opt_ShowError(OPT_FLOPPY, arg, "Invalid floppy drive number");
+		return Opt_ShowError(optid, arg, "Invalid floppy drive number");
 	}
 	disk = &ConfigureParams.Floppy.drive[n];
-	if (!Opt_StrCpy(OPT_FLOPPY, CHECK_FILE, disk->szImageName, path,
+	if (!Opt_StrCpy(optid, CHECK_FILE, disk->szImageName, path,
 	                sizeof(disk->szImageName), &disk->bDiskInserted))
 	{
 		return false;
 	}
 	if (disk->bDiskInserted)
 		disk->bDriveConnected = true;
+	disk->bWriteProtected = ro;
 	return true;
 }
 
@@ -686,18 +776,24 @@ static bool Opt_SetFloppy(const char *arg)
  */
 bool Opt_ParseParameters(int argc, const char * const argv[])
 {
-	const char *errstr;
-	int i, ok = true;
-	int val, nfs = 0;
+	const char *errstr, *arg;
+	int ok = true;
+	int nfs = 0;
+	opt_id_t optid;
+	int level;
+	int i, val;
 
 	for(i = 1; i < argc; i++)
 	{
 		/* WhichOption() checks also that there is an argument,
-		 * so we don't need to check that below
+		 * for options that need one, so we don't need to check
+		 * that below.  It also increments it automatically.
 		 */
-		switch(Opt_WhichOption(argc, argv, i))
-		{
+		optid = Opt_WhichOption(argc, argv, &i);
+		arg = argv[i];
 
+		switch(optid)
+		{
 			/* general options */
 		case OPT_HELP:
 			Opt_ShowHelp();
@@ -708,45 +804,38 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 			return false;
 
 		case OPT_CONFIRMQUIT:
-			ok = Opt_Bool(argv[++i], OPT_CONFIRMQUIT, &ConfigureParams.Log.bConfirmQuit);
+			ok = Opt_Bool(arg, OPT_CONFIRMQUIT, &ConfigureParams.Log.bConfirmQuit);
 			break;
 
 		case OPT_CONFIGFILE:
-			i += 1;
-			/* true -> file needs to exist */
 			ok = Opt_StrCpy(OPT_CONFIGFILE, CHECK_FILE, sConfigFileName,
-					argv[i], sizeof(sConfigFileName), NULL);
+					arg, sizeof(sConfigFileName), NULL);
 			if (ok)
 			{
 				Configuration_Load(NULL);
 			}
 			break;
 
-		case OPT_SAVECONFIG:
-			Configuration_Save();
-			exit(QUIT_OK);
-			break;
-
 		case OPT_DIALOGS:
-			ok = Opt_Bool(argv[++i], OPT_DIALOGS, &bShowDialogs);
+			ok = Opt_Bool(arg, OPT_DIALOGS, &bSuppressDialogs);
+			bSuppressDialogs = !bSuppressDialogs;
 			break;
 
 			/* system options */
 		case OPT_MACHINE:
-			ok = Opt_SetMachine(argv[++i]);
+			ok = Opt_SetMachine(arg);
 			break;
 
 		case OPT_ROM:
-			i += 1;
 			ok = Opt_StrCpy(OPT_ROM, CHECK_FILE, Opt_RomSlot(),
-					argv[i], FILENAME_MAX, NULL);
+					arg, FILENAME_MAX, NULL);
 			break;
 
 		case OPT_MEMSIZE:
-			val = atoi(argv[++i]);
+			val = atoi(arg);
 			if (val <= 0 || val % 4)
 			{
-				return Opt_ShowError(OPT_MEMSIZE, argv[i], "Memory size must be a positive multiple of 4");
+				return Opt_ShowError(OPT_MEMSIZE, arg, "Memory size must be a positive multiple of 4");
 			}
 			for (int b = 0; b < 4; b++)
 			{
@@ -755,7 +844,7 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 			break;
 
 		case OPT_REALTIME:
-			ok = Opt_Bool(argv[++i], OPT_REALTIME, &ConfigureParams.System.bRealtime);
+			ok = Opt_Bool(arg, OPT_REALTIME, &ConfigureParams.System.bRealtime);
 			break;
 
 			/* display options */
@@ -768,70 +857,78 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 			break;
 
 		case OPT_STATUSBAR:
-			ok = Opt_Bool(argv[++i], OPT_STATUSBAR, &ConfigureParams.Screen.bShowStatusbar);
+			ok = Opt_Bool(arg, OPT_STATUSBAR, &ConfigureParams.Screen.bShowStatusbar);
 			break;
 
 		case OPT_SCRSHOT_DIR:
-			i += 1;
-			/* Previous saves screenshots next to the printer output */
 			ok = Opt_StrCpy(OPT_SCRSHOT_DIR, CHECK_DIR, ConfigureParams.Printer.szPrintToFileName,
-					argv[i], sizeof(ConfigureParams.Printer.szPrintToFileName), NULL);
+					arg, sizeof(ConfigureParams.Printer.szPrintToFileName), NULL);
 			break;
 
 			/* sound options */
 		case OPT_SOUND:
-			ok = Opt_Bool(argv[++i], OPT_SOUND, &ConfigureParams.Sound.bEnableSound);
+			ok = Opt_Bool(arg, OPT_SOUND, &ConfigureParams.Sound.bEnableSound);
 			break;
 
 			/* boot options */
 		case OPT_BOOT:
-			i += 1;
-			if      (!strcasecmp(argv[i], "rom"))      ConfigureParams.Boot.nBootDevice = BOOT_ROM;
-			else if (!strcasecmp(argv[i], "scsi"))     ConfigureParams.Boot.nBootDevice = BOOT_SCSI;
-			else if (!strcasecmp(argv[i], "ethernet")) ConfigureParams.Boot.nBootDevice = BOOT_ETHERNET;
-			else if (!strcasecmp(argv[i], "mo"))       ConfigureParams.Boot.nBootDevice = BOOT_MO;
-			else if (!strcasecmp(argv[i], "floppy"))   ConfigureParams.Boot.nBootDevice = BOOT_FLOPPY;
-			else return Opt_ShowError(OPT_BOOT, argv[i], "Unknown boot device");
+			if      (!strcasecmp(arg, "none"))     ConfigureParams.Boot.nBootDevice = BOOT_ROM;
+			else if (!strcasecmp(arg, "scsi"))     ConfigureParams.Boot.nBootDevice = BOOT_SCSI;
+			else if (!strcasecmp(arg, "mo"))       ConfigureParams.Boot.nBootDevice = BOOT_MO;
+			else if (!strcasecmp(arg, "floppy"))   ConfigureParams.Boot.nBootDevice = BOOT_FLOPPY;
+			else if (!strcasecmp(arg, "ethernet")) ConfigureParams.Boot.nBootDevice = BOOT_ETHERNET;
+			else return Opt_ShowError(OPT_BOOT, arg, "Unknown boot device");
 			break;
 
 			/* disk options */
 		case OPT_SCSI:
-			ok = Opt_SetScsi(OPT_SCSI, argv[++i], SD_HARDDISK, false);
+			ok = Opt_SetScsi(OPT_SCSI, arg, SD_HARDDISK, false);
 			break;
 
 		case OPT_SCSI_RO:
-			ok = Opt_SetScsi(OPT_SCSI_RO, argv[++i], SD_HARDDISK, true);
+			ok = Opt_SetScsi(OPT_SCSI_RO, arg, SD_HARDDISK, true);
 			break;
 
-		case OPT_CDROM:
-			ok = Opt_SetScsi(OPT_CDROM, argv[++i], SD_CD, true);
+		case OPT_SCSI_CDROM:
+			ok = Opt_SetScsi(OPT_SCSI_CDROM, arg, SD_CD, true);
+			break;
+
+		case OPT_SCSI_FLP:
+			ok = Opt_SetScsi(OPT_SCSI_FLP, arg, SD_FLOPPY, false);
+			break;
+
+		case OPT_SCSI_FLP_RO:
+			ok = Opt_SetScsi(OPT_SCSI_FLP_RO, arg, SD_FLOPPY, true);
 			break;
 
 		case OPT_MO:
-			ok = Opt_SetMO(OPT_MO, argv[++i], false);
+			ok = Opt_SetMO(OPT_MO, arg, false);
 			break;
 
 		case OPT_MO_RO:
-			ok = Opt_SetMO(OPT_MO_RO, argv[++i], true);
+			ok = Opt_SetMO(OPT_MO_RO, arg, true);
 			break;
 
 		case OPT_FLOPPY:
-			ok = Opt_SetFloppy(argv[++i]);
+			ok = Opt_SetFloppy(OPT_FLOPPY, arg, false);
+			break;
+
+		case OPT_FLOPPY_RO:
+			ok = Opt_SetFloppy(OPT_FLOPPY_RO, arg, true);
 			break;
 
 			/* network options */
 		case OPT_ETHERNET:
-			ok = Opt_Bool(argv[++i], OPT_ETHERNET, &ConfigureParams.Ethernet.bEthernetConnected);
+			ok = Opt_Bool(arg, OPT_ETHERNET, &ConfigureParams.Ethernet.bEthernetConnected);
 			break;
 
 		case OPT_NFS:
-			i += 1;
 			if (nfs >= EN_MAX_SHARES)
 			{
-				return Opt_ShowError(OPT_NFS, argv[i], "Too many NFS shares");
+				return Opt_ShowError(OPT_NFS, arg, "Too many NFS shares");
 			}
 			ok = Opt_StrCpy(OPT_NFS, CHECK_DIR, ConfigureParams.Ethernet.nfs[nfs].szPathName,
-					argv[i], sizeof(ConfigureParams.Ethernet.nfs[nfs].szPathName), NULL);
+					arg, sizeof(ConfigureParams.Ethernet.nfs[nfs].szPathName), NULL);
 			if (ok)
 			{
 				nfs++;
@@ -841,37 +938,32 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 
 			/* serial port options */
 		case OPT_SCCA_IN:
-			i += 1;
-			ok = Opt_StrCpy(OPT_SCCA_IN, CHECK_FILE, ConfigureParams.Serial.SccInFileName[0],
-					argv[i], sizeof(ConfigureParams.Serial.SccInFileName[0]),
-					&ConfigureParams.Serial.EnableScc[0]);
+			ok = Opt_StrCpy(OPT_SCCA_IN, CHECK_NONE, ConfigureParams.Serial.channel[0].szInputName,
+					arg, sizeof(ConfigureParams.Serial.channel[0].szInputName),
+					&ConfigureParams.Serial.channel[0].bEnabled);
 			break;
 
 		case OPT_SCCA_OUT:
-			i += 1;
-			ok = Opt_StrCpy(OPT_SCCA_OUT, CHECK_NONE, ConfigureParams.Serial.SccOutFileName[0],
-					argv[i], sizeof(ConfigureParams.Serial.SccOutFileName[0]),
-					&ConfigureParams.Serial.EnableScc[0]);
+			ok = Opt_StrCpy(OPT_SCCA_OUT, CHECK_NONE, ConfigureParams.Serial.channel[0].szOutputName,
+					arg, sizeof(ConfigureParams.Serial.channel[0].szOutputName),
+					&ConfigureParams.Serial.channel[0].bEnabled);
 			break;
 
 		case OPT_SCCB_IN:
-			i += 1;
-			ok = Opt_StrCpy(OPT_SCCB_IN, CHECK_FILE, ConfigureParams.Serial.SccInFileName[1],
-					argv[i], sizeof(ConfigureParams.Serial.SccInFileName[1]),
-					&ConfigureParams.Serial.EnableScc[1]);
+			ok = Opt_StrCpy(OPT_SCCB_IN, CHECK_NONE, ConfigureParams.Serial.channel[1].szInputName,
+					arg, sizeof(ConfigureParams.Serial.channel[1].szInputName),
+					&ConfigureParams.Serial.channel[1].bEnabled);
 			break;
 
 		case OPT_SCCB_OUT:
-			i += 1;
-			ok = Opt_StrCpy(OPT_SCCB_OUT, CHECK_NONE, ConfigureParams.Serial.SccOutFileName[1],
-					argv[i], sizeof(ConfigureParams.Serial.SccOutFileName[1]),
-					&ConfigureParams.Serial.EnableScc[1]);
+			ok = Opt_StrCpy(OPT_SCCB_OUT, CHECK_NONE, ConfigureParams.Serial.channel[1].szOutputName,
+					arg, sizeof(ConfigureParams.Serial.channel[1].szOutputName),
+					&ConfigureParams.Serial.channel[1].bEnabled);
 			break;
 
 			/* debug options */
 		case OPT_TRACE:
-			i += 1;
-			errstr = Log_SetTraceOptions(argv[i]);
+			errstr = Log_CheckTraceOptions(arg);
 			if (errstr)
 			{
 				if (!errstr[0])
@@ -879,14 +971,14 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 					/* silent parsing termination */
 					return false;
 				}
-				return Opt_ShowError(OPT_TRACE, argv[i], errstr);
+				return Opt_ShowError(OPT_TRACE, arg, errstr);
 			}
+			Log_SetTraceOptions(arg);
 			break;
 
 		case OPT_TRACEFILE:
-			i += 1;
 			ok = Opt_StrCpy(OPT_TRACEFILE, CHECK_NONE, ConfigureParams.Log.sTraceFileName,
-					argv[i], sizeof(ConfigureParams.Log.sTraceFileName),
+					arg, sizeof(ConfigureParams.Log.sTraceFileName),
 					NULL);
 			break;
 
@@ -894,83 +986,81 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 			Log_ToggleMsgRepeat();
 			break;
 
-		case OPT_PARSE:
-			i += 1;
-			ok = DebugUI_AddParseFile(argv[i]);
-			break;
-
 		case OPT_CONTROLSOCKET:
-			i += 1;
-			errstr = Control_SetSocket(argv[i]);
+			errstr = Control_SetSocket(arg);
 			if (errstr)
 			{
-				return Opt_ShowError(OPT_CONTROLSOCKET, argv[i], errstr);
+				return Opt_ShowError(OPT_CONTROLSOCKET, arg, errstr);
 			}
 			break;
 
 		case OPT_CMDFIFO:
-			i += 1;
-			errstr = Control_SetFifo(argv[i]);
+			errstr = Control_SetFifo(arg);
 			if (errstr)
 			{
-				return Opt_ShowError(OPT_CMDFIFO, argv[i], errstr);
+				return Opt_ShowError(OPT_CMDFIFO, arg, errstr);
 			}
 			break;
 
 		case OPT_LOGFILE:
-			i += 1;
 			ok = Opt_StrCpy(OPT_LOGFILE, CHECK_NONE, ConfigureParams.Log.sLogFileName,
-					argv[i], sizeof(ConfigureParams.Log.sLogFileName),
+					arg, sizeof(ConfigureParams.Log.sLogFileName),
 					NULL);
 			break;
 
+		case OPT_PARSE:
+			ok = DebugUI_AddParseFile(arg);
+			break;
+
+		case OPT_SAVECONFIG:
+			Configuration_Save();
+			exit(QUIT_OK);
+			break;
+
 		case OPT_LOGLEVEL:
-			i += 1;
-			ConfigureParams.Log.nTextLogLevel = Log_ParseOptions(argv[i]);
-			if (ConfigureParams.Log.nTextLogLevel == LOG_NONE)
+			level = Log_ParseOptions(arg);
+			if (level == LOG_NONE)
 			{
-				return Opt_ShowError(OPT_LOGLEVEL, argv[i], "Unknown log level!");
+				return Opt_ShowError(OPT_LOGLEVEL, arg, "Unknown log level!");
 			}
+			ConfigureParams.Log.nTextLogLevel = level;
 			Log_SetLevels();
 			break;
 
 		case OPT_ALERTLEVEL:
-			i += 1;
-			ConfigureParams.Log.nAlertDlgLogLevel = Log_ParseOptions(argv[i]);
+			ConfigureParams.Log.nAlertDlgLogLevel = Log_ParseOptions(arg);
 			if (ConfigureParams.Log.nAlertDlgLogLevel == LOG_NONE)
 			{
-				return Opt_ShowError(OPT_ALERTLEVEL, argv[i], "Unknown alert level!");
+				return Opt_ShowError(OPT_ALERTLEVEL, arg, "Unknown alert level!");
 			}
 			Log_SetLevels();
 			break;
 
 			/* unattended run options */
 		case OPT_TIMEOUT:
-			val = atoi(argv[++i]);
+			val = atoi(arg);
 			if (val <= 0)
 			{
-				return Opt_ShowError(OPT_TIMEOUT, argv[i], "Timeout must be a positive number of seconds");
+				return Opt_ShowError(OPT_TIMEOUT, arg, "Timeout must be a positive number of seconds");
 			}
 			Main_SetRunTimeout(val);
 			break;
 
 		case OPT_EXITWHEN:
-			i += 1;
 			{
 				char path[FILENAME_MAX];
-				ok = Opt_StrCpy(OPT_EXITWHEN, CHECK_NONE, path, argv[i], sizeof(path), NULL);
+				ok = Opt_StrCpy(OPT_EXITWHEN, CHECK_NONE, path, arg, sizeof(path), NULL);
 				if (ok)
 					Main_SetExitFile(path);
 			}
 			break;
 
 		case OPT_EXITON:
-			i += 1;
-			if (!argv[i][0])
+			if (!arg[0])
 			{
-				return Opt_ShowError(OPT_EXITON, argv[i], "Text must not be empty");
+				return Opt_ShowError(OPT_EXITON, arg, "Text must not be empty");
 			}
-			SCC_SetExitText(argv[i]);
+			SCC_Host_SetExitText(arg);
 			break;
 
 		case OPT_ERROR:
@@ -978,7 +1068,7 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 			return false;
 
 		default:
-			return Opt_ShowError(OPT_ERROR, argv[i], "Internal Previous error, unhandled option");
+			return Opt_ShowError(OPT_ERROR, arg, "Internal Previous error, unhandled option");
 		}
 		if (!ok)
 		{
@@ -987,5 +1077,86 @@ bool Opt_ParseParameters(int argc, const char * const argv[])
 		}
 	}
 
+	return true;
+}
+
+/**
+ * parse Previous command line options for setting up logging / tracing
+ * before Previous is properly initialized. Returns false for
+ * unrecognized options and invalid trace / log settings.
+ */
+bool Opt_InitLogging(int argc, const char * const argv[])
+{
+	const char *errstr, *arg;
+	bool ok = true;
+	opt_id_t optid;
+	int i, level;
+
+	for(i = 1; i < argc; i++)
+	{
+		/* end of options? */
+		if (argv[i][0] != '-')
+			return true;
+
+		/* WhichOption() checks also that there is an argument,
+		 * for options that need one, so we don't need to check
+		 * that below.  It also increments it automatically.
+		 */
+		optid = Opt_WhichOption(argc, argv, &i);
+		arg = argv[i];
+
+		switch(optid)
+		{
+		case OPT_TRACE:
+			errstr = Log_CheckTraceOptions(arg);
+			if (errstr)
+			{
+				if (!errstr[0])
+				{
+					/* silent parsing termination? */
+					return false;
+				}
+				return Opt_ShowError(OPT_TRACE, arg, errstr);
+			}
+			Log_SetTraceOptions(arg);
+			break;
+
+		case OPT_TRACEFILE:
+			ok = Opt_StrCpy(OPT_TRACEFILE, CHECK_NONE, ConfigureParams.Log.sTraceFileName,
+					arg, sizeof(ConfigureParams.Log.sTraceFileName),
+					NULL);
+			break;
+
+		case OPT_LOGFILE:
+			ok = Opt_StrCpy(OPT_LOGFILE, CHECK_NONE, ConfigureParams.Log.sLogFileName,
+					arg, sizeof(ConfigureParams.Log.sLogFileName),
+					NULL);
+			break;
+
+		case OPT_LOGLEVEL:
+			level = Log_ParseOptions(arg);
+			if (level == LOG_NONE)
+			{
+				return Opt_ShowError(OPT_LOGLEVEL, arg, "Unknown log level!");
+			}
+			ConfigureParams.Log.nTextLogLevel = level;
+			Log_SetLevels();
+			break;
+
+		case OPT_ERROR:
+			/* unknown option or missing option parameter */
+			return false;
+
+		default:
+			continue;
+		}
+
+		if (!ok)
+		{
+			/* Opt_*() check function failed */
+			return false;
+		}
+	}
+	
 	return true;
 }

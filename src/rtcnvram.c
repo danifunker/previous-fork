@@ -339,7 +339,7 @@ static void oldrtc_put_clock(uint8_t addr, uint8_t val) {
             rtc.intctrl = val;
             if (rtc.intctrl&RTC_POWERDOWN) {
                 Log_Printf(LOG_WARN, "[RTC] Power down!");
-                Main_RequestQuit(false);
+                Main_RequestQuit(false, QUIT_OK);
                 return;
             }
             if (changed&RTC_WATCHDOG) {
@@ -629,7 +629,7 @@ static void newrtc_put_clock(uint8_t addr, uint8_t val) {
             newrtc.control = val;
             if (newrtc.control&NRTC_POWERDOWN) {
                 Log_Printf(LOG_WARN, "[RTC] Power down!");
-                Main_RequestQuit(false);
+                Main_RequestQuit(false, QUIT_OK);
                 return;
             }
             if (changed&NRTC_START) {
@@ -949,11 +949,19 @@ uint8_t nvram_default[32]={
 };
 
 void nvram_init(void) {
+    int i;
+    uint8_t parity, simm[4];
+    uint16_t simmconfig;
+    uint32_t config;
+    
     /* Reset RTC RAM */
     memset(rtc.ram, 0, 32);
     
     /* Build configuration bytes */
-    uint32_t config = 0x94000000; /* reset = 9, allow eject = 1 */
+    config = 0x94000000; /* reset = 9, allow eject = 1 */
+    if (ConfigureParams.Boot.bSerialConsole) {
+        config |= 0x08000000; /* alt cons */
+    }
     config |= 0x3D<<14; /* brightness */
     
     rtc.ram[0] = config>>24;
@@ -986,17 +994,19 @@ void nvram_init(void) {
             
         default: break;
     }
+    if (ConfigureParams.Boot.nBootDevice != BOOT_ROM && ConfigureParams.Boot.bSerialConsole) {
+        rtc.ram[20] = '-';
+        rtc.ram[21] = 's'; /* single user mode */
+    }
     
     /* Copy ethernet address from ROM to RTC RAM */
-    int i;
     for (i = 0; i<6; i++) {
         rtc.ram[i+4]=NEXTRom[i+8];
     }
     
     /* Build SIMM bytes */
-    uint16_t SIMMconfig = 0x0000;
-    uint8_t simm[4];
-    uint8_t parity = 0xF0;
+    simmconfig = 0x0000;
+    parity = 0xF0;
     if (ConfigureParams.System.bTurbo) {
         parity = 0x00;
         for (i = 0; i<4; i++) {
@@ -1031,15 +1041,15 @@ void nvram_init(void) {
         }
     }
     
-    SIMMconfig = ((parity&0xF0)<<8) | (simm[3]<<9) | (simm[2]<<6) | (simm[1]<<3) | simm[0];
-    rtc.ram[10] = (SIMMconfig>>8)&0xFF;
-    rtc.ram[11] = SIMMconfig&0xFF;
+    simmconfig = ((parity&0xF0)<<8) | (simm[3]<<9) | (simm[2]<<6) | (simm[1]<<3) | simm[0];
+    rtc.ram[10] = (simmconfig>>8)&0xFF;
+    rtc.ram[11] = simmconfig&0xFF;
     
     /* Build POT byte[0] */
     rtc.ram[14] = 0x00;
     if (ConfigureParams.Boot.bEnableDRAMTest)
         rtc.ram[14] |= TEST_DRAM_POT;
-    if (ConfigureParams.Boot.bEnablePot)
+    if (ConfigureParams.Boot.bEnablePot && !ConfigureParams.Boot.bSerialConsole)
         rtc.ram[14] |= POT_ON;
     if (ConfigureParams.Boot.bEnableSoundTest)
         rtc.ram[14] |= TEST_MONITOR_POT;

@@ -54,7 +54,7 @@ static void mnt_add(struct mount_t** entry, char* name, char* path) {
             entry = &(*entry)->next;
             continue;
         }
-        printf("[RPC] Note: rmtab duplicate entry for '%s' from %s.\n", path, name);
+        rpc_print("[RPC] Note: rmtab duplicate entry for '%s' from %s.\n", path, name);
         return;
     }
     *entry = (struct mount_t*)malloc(sizeof(struct mount_t));

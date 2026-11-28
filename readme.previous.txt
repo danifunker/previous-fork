@@ -191,8 +191,8 @@ Issues in Previous:
     compared to real hardware.
   > 68882 transcendental FPU instructions produce results identical to 68040 
     FPSP. The results are slightly different from real 68882 results.
-  > Diagnostic tests for Ethernet fail. Diagnostic tests for Monitor/Sound may 
-    fail due to timing issues. Disable sound to pass Monitor/Sound diagnostics.
+  > Diagnostic tests for Monitor/Sound may fail due to timing issues. Disable 
+    sound to pass Monitor/Sound diagnostics.
   > Background DMA Read from DSP test menu of the diagnostics utility fails for 
     an unknown reason. The test program is probably faulty. It sets the DMA 
     channel to the wrong direction.
@@ -489,6 +489,14 @@ Previous v4.5:
   > Fixes bug that could cause permanent Ethernet DMA failures.
   > Fixes bug in 68030 MMU that could cause rare guest system crashes.
   > Fixes bug that made it possible to select invalid SCSI targets.
+
+Previous v4.6 (unreleased):
+  > Adds support for connecting the serial ports to host inputs and outputs.
+  > Adds support for running in alternate console mode.
+  > Adds support for setting options through a command line interface.
+  > Adds support for remote control.
+  > Adds support for changing log level by modifying the configuration file.
+  > Improves Ethernet controller and DMA emulation to pass diagnostic tests.
 
 
  7) Running Previous

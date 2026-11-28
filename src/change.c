@@ -16,10 +16,10 @@ const char Change_fileid[] = "Previous change.c";
 #include "main.h"
 #include "configuration.h"
 #include "change.h"
-#include "options.h"
 #include "dialog.h"
 #include "ioMem.h"
 #include "m68000.h"
+#include "options.h"
 #include "reset.h"
 #include "screen.h"
 #include "statusbar.h"
@@ -31,9 +31,10 @@ const char Change_fileid[] = "Previous change.c";
 #include "ethernet.h"
 #include "snd.h"
 #include "tablet.h"
+#include "scc.h"
 #include "keymap.h"
 
-#define DEBUG 1
+#define DEBUG 0
 #if DEBUG
 #define Dprintf(...) printf(__VA_ARGS__)
 #else
@@ -51,29 +52,29 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 
 	/* Did we change ROM file? */
 	if (current->System.nMachineType == NEXT_CUBE030 && strcmp(current->Rom.szRom030FileName, changed->Rom.szRom030FileName)) {
-		printf("rom030 reset\n");
+		Dprintf("rom030 reset\n");
 		return true;
 	}
 	if (current->System.nMachineType == NEXT_CUBE040 || current->System.nMachineType == NEXT_STATION) {
 		if (!current->System.bTurbo && strcmp(current->Rom.szRom040FileName, changed->Rom.szRom040FileName)) {
-			printf("rom040 reset\n");
+			Dprintf("rom040 reset\n");
 			return true;
 		}
 		if (current->System.bTurbo && strcmp(current->Rom.szRomTurboFileName, changed->Rom.szRomTurboFileName)) {
-			printf("romturbo reset\n");
+			Dprintf("romturbo reset\n");
 			return true;
 		}
 	}
 
 	/* Did we change MAC address? */
 	if (current->Rom.bUseCustomMac != changed->Rom.bUseCustomMac) {
-		printf("mac reset\n");
+		Dprintf("mac reset\n");
 		return true;
 	}
 	if (current->Rom.bUseCustomMac) {
 		for (i = 0; i < 6; i++) {
 			if (current->Rom.nRomCustomMac[i] != changed->Rom.nRomCustomMac[i]) {
-				printf("mac reset\n");
+				Dprintf("mac reset\n");
 				return true;
 			}
 		}
@@ -82,7 +83,7 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	/* Did we change network interface? */
 	if ((current->Ethernet.nHostInterface != changed->Ethernet.nHostInterface) ||
 		(current->Ethernet.bNetworkTime != changed->Ethernet.bNetworkTime)) {
-		printf("network interface reset\n");
+		Dprintf("network interface reset\n");
 		return true;
 	}
 
@@ -90,26 +91,26 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	if ((current->System.nMachineType != changed->System.nMachineType) ||
 		(current->System.bColor != changed->System.bColor) || 
 		(current->System.bTurbo != changed->System.bTurbo)) {
-		printf("machine type reset\n");
+		Dprintf("machine type reset\n");
 		return true;
 	}
 
 	/* Did we change CPU type? */
 	if ((current->System.nCpuLevel != changed->System.nCpuLevel) ||
 		(current->System.nCpuFreq != changed->System.nCpuFreq)) {
-		printf("cpu type reset\n");
+		Dprintf("cpu type reset\n");
 		return true;
 	}
 
 	/* Did we change the realtime flag? */
 	if (current->System.bRealtime != changed->System.bRealtime) {
-		printf("realtime flag reset\n");
+		Dprintf("realtime flag reset\n");
 		return true;
 	}
 
 	/* Did we change FPU type? */
 	if (current->System.n_FPUType != changed->System.n_FPUType) {
-		printf("fpu type reset\n");
+		Dprintf("fpu type reset\n");
 		return true;
 	}
 
@@ -117,39 +118,39 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	/* Did we change DSP type or memory? */
 	if ((current->System.nDSPType != changed->System.nDSPType) ||
 		(current->System.bDSPMemoryExpansion != changed->System.bDSPMemoryExpansion)) {
-		printf("dsp type reset\n");
+		Dprintf("dsp type reset\n");
 		return true;
 	}
 #endif
 
 	/* Did we change SCSI controller? */
 	if (current->System.nSCSI != changed->System.nSCSI) {
-		printf("scsi controller reset\n");
+		Dprintf("scsi controller reset\n");
 		return true;
 	}
 
 	/* Did we change RTC chip? */
 	if (current->System.nRTC != changed->System.nRTC) {
-		printf("rtc chip reset\n");
+		Dprintf("rtc chip reset\n");
 		return true;
 	}
 
 	/* Did we change NBIC emulation? */
 	if (current->System.bNBIC != changed->System.bNBIC) {
-		printf("nbic reset\n");
+		Dprintf("nbic reset\n");
 		return true;
 	}
 	
 	/* Did we change ADB emulation? */
 	if (current->System.bADB != changed->System.bADB) {
-		printf("adb reset\n");
+		Dprintf("adb reset\n");
 		return true;
 	}
 
 	/* Did we change memory size? */
 	for (i = 0; i < 4; i++) {
 		if (current->Memory.nMemoryBankSize[i] != changed->Memory.nMemoryBankSize[i]) {
-			printf("memory size reset\n");
+			Dprintf("memory size reset\n");
 			return true;
 		}
 	}
@@ -163,8 +164,9 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 		(current->Boot.bLoopPot != changed->Boot.bLoopPot) ||
 		(current->Boot.bVerbose != changed->Boot.bVerbose) ||
 		(current->Boot.bExtendedPot != changed->Boot.bExtendedPot) ||
-		(current->Boot.bVisible != changed->Boot.bVisible)) {
-		printf("boot options reset\n");
+		(current->Boot.bVisible != changed->Boot.bVisible) ||
+		(current->Boot.bSerialConsole != changed->Boot.bSerialConsole)) {
+		Dprintf("boot options reset\n");
 		return true;
 	}
 
@@ -174,19 +176,19 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 			(current->SCSI.target[i].nDeviceType == SD_HARDDISK &&
 			 (current->SCSI.target[i].bWriteProtected != changed->SCSI.target[i].bWriteProtected ||
 			  strcmp(current->SCSI.target[i].szImageName, changed->SCSI.target[i].szImageName)))) {
-				 printf("scsi disk reset\n");
+				 Dprintf("scsi disk reset\n");
 				 return true;
 			 }
 	}
 	if (current->SCSI.nWriteProtection != changed->SCSI.nWriteProtection) {
-		printf("scsi disk reset\n");
+		Dprintf("scsi disk reset\n");
 		return true;
 	}
 
 	/* Did we change MO drive? */
 	for (i = 0; i < MO_MAX_DRIVES; i++) {
 		if (current->MO.drive[i].bDriveConnected != changed->MO.drive[i].bDriveConnected) {
-			printf("mo drive reset\n");
+			Dprintf("mo drive reset\n");
 			return true;
 		}
 	}
@@ -194,14 +196,14 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	/* Did we change floppy drive? */
 	for (i = 0; i < FLP_MAX_DRIVES; i++) {
 		if (current->Floppy.drive[i].bDriveConnected != changed->Floppy.drive[i].bDriveConnected) {
-			printf("floppy drive reset\n");
+			Dprintf("floppy drive reset\n");
 			return true;
 		}
 	}
 
 	/* Did we change printer? */
 	if (current->Printer.bPrinterConnected != changed->Printer.bPrinterConnected) {
-		printf("printer reset\n");
+		Dprintf("printer reset\n");
 		return true;
 	}
 
@@ -209,24 +211,22 @@ bool Change_DoNeedReset(CNF_PARAMS *current, CNF_PARAMS *changed)
 	for (i = 0; i < ND_MAX_BOARDS; i++) {
 		if (current->Dimension.board[i].bEnabled != changed->Dimension.board[i].bEnabled ||
 			strcmp(current->Dimension.board[i].szRomFileName, changed->Dimension.board[i].szRomFileName)) {
-			printf("dimension reset\n");
+			Dprintf("dimension reset\n");
 			return true;
 		}
 		for (j = 0; j < 4; j++) {
 			if (current->Dimension.board[i].nMemoryBankSize[j] != changed->Dimension.board[i].nMemoryBankSize[j]) {
-				printf("dimension memory size reset\n");
+				Dprintf("dimension memory size reset\n");
 				return true;
 			}
 		}
 	}
 	if (current->Dimension.bI860Thread != changed->Dimension.bI860Thread ||
 		current->Dimension.nConsoleSlot != changed->Dimension.nConsoleSlot) {
-		printf("dimension display reset\n");
+		Dprintf("dimension display reset\n");
 		return true;
 	}
 
-	/* Else no reset is required */
-	printf("No Reset needed!\n");
 	return false;
 }
 
@@ -242,6 +242,7 @@ void Change_CopyChangedParamsToConfiguration(CNF_PARAMS *current, CNF_PARAMS *ch
 	bool bReInitTablet = false;
 	bool bReInitEnetEmu = false;
 	bool bReInitSoundEmu = false;
+	bool bReInitSerialEmu = false;
 	bool bScreenModeChange = false;
 
 	Dprintf("Changes for:\n");
@@ -281,6 +282,15 @@ void Change_CopyChangedParamsToConfiguration(CNF_PARAMS *current, CNF_PARAMS *ch
 		if (current->Sound.bEnableSound != changed->Sound.bEnableSound ||
 			current->Sound.bEnableMicrophone != changed->Sound.bEnableMicrophone) {
 			bReInitSoundEmu = true;
+		}
+
+		/* Do we need to change Serial configuration? */
+		for (i = 0; i < SCC_MAX_CHANNELS; i++) {
+			if (current->Serial.channel[i].bEnabled != changed->Serial.channel[i].bEnabled ||
+				strcmp(current->Serial.channel[i].szInputName, changed->Serial.channel[i].szInputName) ||
+				strcmp(current->Serial.channel[i].szOutputName, changed->Serial.channel[i].szOutputName)) {
+				bReInitSerialEmu = true;
+			}
 		}
 
 		/* Do we need to change Screen configuration? */
@@ -328,6 +338,12 @@ void Change_CopyChangedParamsToConfiguration(CNF_PARAMS *current, CNF_PARAMS *ch
 	if (bReInitTablet) {
 		Dprintf("- Tablet\n");
 		Tablet_Reset();
+	}
+
+	/* Re-init Serial? */
+	if (bReInitSerialEmu) {
+		Dprintf("- Serial\n");
+		SCC_Host_Reset();
 	}
 
 	/* Force things associated with screen change */
@@ -379,7 +395,7 @@ static bool Change_Options(int argc, const char *argv[])
 	bOK = Opt_ParseParameters(argc, argv);
 
 	/* Check if reset is required and ask user if he really wants to continue */
-	if (bOK && bShowDialogs && Change_DoNeedReset(&current, &ConfigureParams)
+	if (bOK && !bSuppressDialogs && Change_DoNeedReset(&current, &ConfigureParams)
 	    && current.Log.nAlertDlgLogLevel > LOG_FATAL) {
 		bOK = DlgAlert_Query("The emulated system must be "
 				     "reset to apply these changes. "

@@ -49,6 +49,7 @@ static int Reset_NeXT(bool bCold)
 		if (ret) {
 			return ret;
 		}
+		SCC_Host_Reset();         /* Reset serial host interface */
 		Keymap_Init();            /* Reset keymap */
 		Timing_Reset();           /* Reset timing system */
 		CycInt_Reset();           /* Reset interrupts */

@@ -2,34 +2,28 @@
 
 This is a fork of [Previous](https://sourceforge.net/projects/previous/), the
 NeXT computer emulator, which is developed in Subversion at
-`svn://svn.code.sf.net/p/previous/code/trunk`. Upstream's own documentation is
-in `readme.previous.txt`.
+`svn://svn.code.sf.net/p/previous/code`. Upstream's own documentation is in
+`readme.previous.txt`.
 
-This fork adds features for running Previous unattended, e.g. for automated
-tests and CI. The changes are being offered upstream; until they are merged,
-they are kept here.
+The command line options, remote control (`--cmd-fifo`, `--control-socket`),
+serial port host connections and exit values for running Previous unattended
+were contributed from this fork (ported from Hatari 2.6.1) and are now part of
+upstream's `branch_filesharing` (r1874, reworked by Andreas Grabher). This
+fork tracks that branch unmodified and adds:
 
-## Changes in this fork
-
-Modified by Dani Sarfati, November 2026, based on Previous SVN r1862. Ported
-from Hatari 2.6.1 where noted.
-
-- `src/options.c` (new, port of Hatari's `options.c`): command line options.
-- `src/control.c` (new, port of Hatari's `control.c`): `--cmd-fifo` and
-  `--control-socket` remote control.
-- `src/scc.c`: serial ports connected to host files (`--scc-a-in/out`,
-  `--scc-b-in/out`).
-- `src/main.c`, `src/change.c`, `src/dialog.c`, `src/gui-sdl/dlgAlert.c`,
-  `src/configuration.c`, `src/shortcut.c`, headers and CMake files: hook-up,
-  `--dialogs off`, exit values, `[Serial]` configuration section.
-- `automation.howto.txt` (new): how to use it.
+- `automation.howto.txt`: step-by-step use of those features for automated
+  tests and CI.
+- `.github/workflows/release.yml` and `macos/previous.entitlements`: macOS
+  (signed and notarized), Linux and Windows builds and releases.
 
 ## Branches
 
-- `upstream`: unmodified snapshots of Previous trunk.
-- `main`: `upstream` plus the changes above.
+- `upstream`: unmodified snapshots of Previous (`branch_filesharing` since
+  r1874; earlier snapshots are of trunk).
+- `main`: `upstream` plus the files above.
 
-To follow upstream, add a new snapshot to `upstream` and rebase `main` on it.
+To follow upstream, export a new revision onto `upstream` and merge it into
+`main`.
 
 ## Releases
 

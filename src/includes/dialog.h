@@ -10,7 +10,7 @@
 
 #include "configuration.h"
 
-extern bool bShowDialogs;
+extern bool bSuppressDialogs;
 
 /* prototypes for gui-sdl/dlg*.c functions: */
 extern int  Dialog_MainDlg(bool *bReset, bool *bLoadedSnapshot);

@@ -15,6 +15,7 @@ const char HatariGlue_fileid[] = "Hatari hatari-glue.c";
 #include "sysdeps.h"
 #include "maccess.h"
 #include "memory.h"
+#include "m68000.h"
 #include "newcpu.h"
 #include "hatari-glue.h"
 

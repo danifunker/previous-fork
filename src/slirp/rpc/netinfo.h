@@ -109,6 +109,7 @@ struct nidb_t {
 
 struct nireg_t {
     const char* tag;
+    const char* name;
     
     uint32_t udp_port;
     uint32_t tcp_port;

@@ -3,6 +3,8 @@
 #ifndef _RPC_H_
 #define _RPC_H_
 
+#include "log.h"
+
 #include "xdr.h"
 #include "filetable.h"
 
@@ -127,7 +129,6 @@ void rpc_init(struct ft_t* ft);
 void rpc_uninit(void);
 
 const char* rpc_ip_str(char* buf, uint32_t addr, int count, size_t maxsize);
-void rpc_log(struct rpc_t* rpc, const char *format, ...);
 
 int rpc_read_file(const char* vfs_path, uint32_t offset, uint8_t* data, uint32_t len);
 
@@ -137,5 +138,21 @@ int rpc_match_addr(uint32_t addr);
 void rpc_udp_map_to_local_port(struct in_addr* ipNBO, uint16_t* dportNBO);
 void rpc_tcp_map_to_local_port(uint32_t addr, uint16_t port, uint16_t* sin_portNBO);
 void rpc_udp_map_from_local_port(struct in_addr* saddrNBO, uint16_t* sin_portNBO);
+
+#ifdef HATARI_LOG_H
+#define rpc_log(rpc, fmt, ...) \
+    do { \
+        if ((rpc) && (rpc)->log) { \
+            Log_Printf(LOG_INFO, "[%s:RPC:%s:%d] "fmt, (rpc)->hostname, (rpc)->name, (rpc)->proc, ## __VA_ARGS__); \
+        } \
+    } while (0)
+#define rpc_print(fmt, ...) Log_Printf(LOG_INFO, fmt, ## __VA_ARGS__);
+#define rpc_print_buf(buf, size) Log_PrintData(LOG_INFO, buf, size);
+#else
+#define RPCLOG 1
+void rpc_log(struct rpc_t* rpc, const char* format, ...);
+void rpc_print(const char* format, ...);
+void rpc_print_buf(uint8_t* buf, size_t size);
+#endif
 
 #endif /* _RPC_H_ */

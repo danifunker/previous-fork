@@ -33,20 +33,20 @@ struct nidb_t* nidb;
 
 const struct rpc_prog_t ni_rpc_prog_template = 
 {
-    NETINFOPROG, NETINFOVERS, 0, 0, netinfo_prog, 1, "NETINFO", NULL, NULL
+    NETINFOPROG, NETINFOVERS, 0, 0, netinfo_prog, 1, NULL, NULL, NULL
 };
 
 const struct nireg_t ni_register_template[] = 
 {
-/*  { "local",   0,            0,            NULL, NULL, NULL }, */
-    { "network", PORT_NETINFO, PORT_NETINFO, NULL, NULL, NULL }
+/*  { "local",   "NETINFO[local]",   0,            0,            NULL, NULL, NULL }, */
+    { "network", "NETINFO[network]", PORT_NETINFO, PORT_NETINFO, NULL, NULL, NULL }
 };
 
 #if 0
 static void ni_register_program(struct ni_prog_t* prog) {
     prog->udp_port = prog->udp_prog->port;
     prog->tcp_port = prog->tcp_prog->port;
-    printf("[NETINFOBIND] Registering '%s' at udp:%d, tcp:%d\n", prog->tag, prog->udp_port, prog->tcp_port);
+    rpc_print("[NETINFOBIND] Registering '%s' at udp:%d, tcp:%d\n", prog->tag, prog->udp_port, prog->tcp_port);
 }
 #endif
 
@@ -57,10 +57,12 @@ static void ni_register_add(struct rpc_t* rpc, struct nireg_t* nireg) {
     nireg->tcp_prog = (struct rpc_prog_t*)malloc(sizeof(struct rpc_prog_t));
     
     *(nireg->udp_prog) = ni_rpc_prog_template;
+    nireg->udp_prog->name = nireg->name;
     nireg->udp_prog->prot = IPPROTO_UDP;
     nireg->udp_prog->port = nireg->udp_port;
     
     *(nireg->tcp_prog) = ni_rpc_prog_template;
+    nireg->tcp_prog->name = nireg->name;
     nireg->tcp_prog->prot = IPPROTO_TCP;
     nireg->tcp_prog->port = nireg->tcp_port;
 
@@ -70,7 +72,7 @@ static void ni_register_add(struct rpc_t* rpc, struct nireg_t* nireg) {
     nireg->udp_port = nireg->udp_prog->port;
     nireg->tcp_port = nireg->tcp_prog->port;
     
-    printf("[NETINFOBIND] Registering '%s' at udp:%d, tcp:%d\n", nidb->tag, nireg->udp_port, nireg->tcp_port);
+    rpc_print("[NETINFOBIND] Registering '%s' at udp:%d, tcp:%d\n", nidb->tag, nireg->udp_port, nireg->tcp_port);
 
     while (*entry) {
         entry = &(*entry)->next;
@@ -107,6 +109,7 @@ static int proc_register(struct rpc_t* rpc) {
 
     return RPC_PROC_UNAVAIL;
 }
+
 static int proc_unregister(struct rpc_t* rpc) {
     rpc_log(rpc, "UNREGISTER unimplemented");
 
