@@ -1,7 +1,7 @@
-# Serial console with --scc-a-in stdin on Windows: stdin as an idle pipe and
-# as a real console (ConPTY). Previous must reach the ROM prompt, answer "p"
-# and quit on Ctrl-A x. Usage: python serial-input-test.py <previous.exe>
-import os, subprocess, sys, threading, time
+# Serial console with --scc-a-in stdin as an idle pipe: Previous must reach
+# the ROM prompt, answer "p" and quit on Ctrl-A x.
+# Usage: python serial-input-test.py <previous>
+import os, subprocess, sys, time
 
 exe = os.path.abspath(sys.argv[1])
 env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
@@ -64,20 +64,4 @@ def pipe_write(b): p['p'].stdin.write(b); p['p'].stdin.flush()
 ok1 = run('pipe', pipe_start, pipe_write, lambda: p['p'].poll() is None,
           lambda: p['p'].kill(), lambda: p['p'].returncode)
 
-# stdin is a console (ConPTY); its output is drained so writes never stall
-from winpty import PtyProcess
-c = {}
-def con_start(a):
-    c['p'] = PtyProcess.spawn(subprocess.list2cmdline(a), env=env)
-    def drain():
-        while True:
-            try:
-                c['p'].read(4096)
-            except Exception:
-                return
-    threading.Thread(target=drain, daemon=True).start()
-def con_write(b): c['p'].write(b.decode())
-ok2 = run('console', con_start, con_write, lambda: c['p'].isalive(),
-          lambda: c['p'].terminate(force=True), lambda: c['p'].exitstatus)
-
-sys.exit(0 if ok1 and ok2 else 1)
+sys.exit(0 if ok1 else 1)

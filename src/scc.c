@@ -28,7 +28,6 @@ const char Scc_fileid[] = "Previous scc.c";
 #endif
 #ifdef _WIN32
 #include <windows.h>
-#include <conio.h>
 #include <io.h>
 #endif
 
@@ -114,6 +113,9 @@ static int scc_host_open(char* filename, int flags, int mode) {
         fd = mode ? open(filename, flags, mode) : open(filename, flags);
     }
     if (fd >= 0) {
+#ifdef _WIN32
+        _setmode(fd, _O_BINARY);
+#endif
 #ifndef F_GETFL
         return fd;
 #else
@@ -307,15 +309,10 @@ static void scc_write_to_host(int ch, uint8_t val) {
 }
 
 #ifdef _WIN32
-/* No O_NONBLOCK on Windows: only read if input is waiting */
+/* No O_NONBLOCK on Windows: only read from a pipe if data is waiting */
 static ssize_t scc_host_read(int fd, uint8_t *val) {
     HANDLE h = (HANDLE)_get_osfhandle(fd);
     DWORD n;
-    if (GetConsoleMode(h, &n)) {
-        if (!_kbhit()) return 0;
-        *val = _getch();
-        return 1;
-    }
     if (GetFileType(h) == FILE_TYPE_PIPE && (!PeekNamedPipe(h, NULL, 0, NULL, &n, NULL) || !n)) {
         return 0;
     }
