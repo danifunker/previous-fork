@@ -171,6 +171,9 @@ jobs:
           $P --dialogs off --sound off --timeout 5 >/dev/null 2>&1; r=$?; echo "--timeout: $r"; [ $r -eq 124 ] || exit 1
           (sleep 5; touch done) & $P --dialogs off --sound off --exit-when done --timeout 60 >/dev/null 2>&1; r=$?
           echo "--exit-when: $r"; [ $r -eq 0 ] || exit 1
+          printf '[Boot]\nbSerialConsole = TRUE\n' > sc.cfg; : > in.txt; : > serial.txt
+          $P -c sc.cfg --dialogs off --sound off --scc-a-in in.txt --scc-a-out serial.txt --exit-on 'NeXT>' --timeout 60 >/dev/null 2>&1; r=$?
+          echo "serial console: $r"; [ $r -eq 0 ] && grep -q 'NeXT>' serial.txt || exit 1
 
       - name: Package
         run: |
@@ -244,6 +247,9 @@ jobs:
           $P --dialogs off --sound off --timeout 5 >/dev/null 2>&1; r=$?; echo "--timeout: $r"; [ $r -eq 124 ] || exit 1
           (sleep 5; touch done) & $P --dialogs off --sound off --exit-when done --timeout 60 >/dev/null 2>&1; r=$?
           echo "--exit-when: $r"; [ $r -eq 0 ] || exit 1
+          printf '[Boot]\nbSerialConsole = TRUE\n' > sc.cfg; : > in.txt; : > serial.txt
+          $P -c sc.cfg --dialogs off --sound off --scc-a-in in.txt --scc-a-out serial.txt --exit-on 'NeXT>' --timeout 60 >/dev/null 2>&1; r=$?
+          echo "serial console: $r"; [ $r -eq 0 ] && grep -q 'NeXT>' serial.txt || exit 1
 
       - uses: actions/upload-artifact@v7
         with:
@@ -301,6 +307,9 @@ jobs:
           $P --dialogs off --sound off --timeout 5 </dev/null >/dev/null 2>&1; r=$?; echo "--timeout: $r"; [ $r -eq 124 ] || exit 1
           (sleep 5; touch done) & $P --dialogs off --sound off --exit-when done --timeout 60 </dev/null >/dev/null 2>&1; r=$?
           echo "--exit-when: $r"; [ $r -eq 0 ] || exit 1
+          printf '[Boot]\nbSerialConsole = TRUE\n' > sc.cfg; : > in.txt; : > serial.txt
+          $P -c sc.cfg --dialogs off --sound off --scc-a-in in.txt --scc-a-out serial.txt --exit-on 'NeXT>' --timeout 60 </dev/null >/dev/null 2>&1; r=$?
+          echo "serial console: $r"; [ $r -eq 0 ] && grep -q 'NeXT>' serial.txt || exit 1
 
       - uses: actions/upload-artifact@v7
         with:
