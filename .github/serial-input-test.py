@@ -48,6 +48,12 @@ def run(name, start, write, alive, kill, status):
         steps.append('still running after %.0fs (--timeout 30 never fired)' % (time.time() - t0)
                      if time.time() - t0 > 35 else 'killed')
     print('%s: %s, %s' % (name, 'OK' if ok else 'FAILED', ', '.join(steps)))
+    if not ok:
+        for f in (out, out + '.log'):
+            try:
+                print('  %s: %r' % (f, open(f, 'rb').read()[-300:]))
+            except OSError as e:
+                print('  %s: %s' % (f, e))
     return ok
 
 # stdin is a pipe that stays open without data
