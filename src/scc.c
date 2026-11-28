@@ -26,6 +26,11 @@ const char Scc_fileid[] = "Previous scc.c";
 #if HAVE_TERMIOS_H
 #include <termios.h>
 #endif
+#ifdef _WIN32
+#include <windows.h>
+#include <conio.h>
+#include <io.h>
+#endif
 
 #ifndef O_NONBLOCK
 #ifdef O_NDELAY
@@ -301,13 +306,32 @@ static void scc_write_to_host(int ch, uint8_t val) {
     }
 }
 
+#ifdef _WIN32
+/* No O_NONBLOCK on Windows: only read if input is waiting */
+static ssize_t scc_host_read(int fd, uint8_t *val) {
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    DWORD n;
+    if (GetConsoleMode(h, &n)) {
+        if (!_kbhit()) return 0;
+        *val = _getch();
+        return 1;
+    }
+    if (GetFileType(h) == FILE_TYPE_PIPE && (!PeekNamedPipe(h, NULL, 0, NULL, &n, NULL) || !n)) {
+        return 0;
+    }
+    return read(fd, val, 1);
+}
+#else
+#define scc_host_read(fd, val) read(fd, val, 1)
+#endif
+
 static bool scc_read_from_host(int ch, uint8_t *val) {
     ssize_t nb;
     if (scc_host_fd[ch][SCC_RX] < 0) {
         return false;
     }
     do {
-        nb = read(scc_host_fd[ch][SCC_RX], val, 1);
+        nb = scc_host_read(scc_host_fd[ch][SCC_RX], val);
     } while (nb < 0 && errno == EINTR);
     
     if (nb == 1) {
