@@ -72,6 +72,10 @@ HOWTO: Connect the serial ports to the host
    input quits Previous (exit value 0). Characters are sent to the host with
    the 8th bit cleared, so the ports are for text, not binary transfers.
 
+   On Windows, use files or pipes (e.g. stdin from a script). Previous is a
+   GUI program there, so it has no console to type into, and COM ports have
+   not been tested.
+
 
 HOWTO: Use a serial port interactively (step by step)
 
