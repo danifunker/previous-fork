@@ -109,6 +109,9 @@ static int scc_host_open(char* filename, int flags, int mode) {
         fd = mode ? open(filename, flags) : open(filename, flags, mode);
     }
     if (fd >= 0) {
+#ifndef F_GETFL
+        return fd;
+#else
         int flags = fcntl(fd, F_GETFL, 0);
         if (flags >= 0) {
             if ((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0) {
@@ -116,6 +119,7 @@ static int scc_host_open(char* filename, int flags, int mode) {
             }
         }
         scc_host_close(fd);
+#endif
     }
     return -1;
 }
@@ -126,7 +130,9 @@ static void scc_host_init_channel(int ch) {
     char* out = ConfigureParams.Serial.channel[ch].szOutputName;
     
     scc_host_fd[ch][SCC_TX] = scc_host_fd[ch][SCC_RX] = -1;
+#if HAVE_TERMIOS_H
     scc_host_term_fd[ch][SCC_TX] = scc_host_term_fd[ch][SCC_RX] = -1;
+#endif
     
     if (!ConfigureParams.Serial.channel[ch].bEnabled)
         return;
