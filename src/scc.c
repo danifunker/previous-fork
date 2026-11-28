@@ -106,7 +106,7 @@ static int scc_host_open(char* filename, int flags, int mode) {
     } else if (strcmp(filename, "stderr") == 0) {
         fd = STDERR_FILENO;
     } else {
-        fd = mode ? open(filename, flags) : open(filename, flags, mode);
+        fd = mode ? open(filename, flags, mode) : open(filename, flags);
     }
     if (fd >= 0) {
 #ifndef F_GETFL

@@ -65,9 +65,7 @@ HOWTO: Connect the serial ports to the host
 
       previous ... --scc-a-out serial.log --exit-on "TESTS PASSED"
 
-   The output file is created or truncated. Create it first ("touch
-   serial.log"): a file that Previous r1874 creates itself gets no access
-   permissions at all (fix with "chmod 600 serial.log").
+   The output file is created or truncated.
 
    Reading and writing never wait: when nothing has arrived on the input,
    the guest simply sees an idle line. Typing Ctrl-A and then x on a serial
