@@ -10,7 +10,7 @@ const char DlgDimension_fileid[] = "Previous dlgDimension.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "dimension.hpp"
 
 
@@ -84,7 +84,7 @@ void Dialog_DimensionDlg(int n)
 	
 	snprintf(dimension_slot, sizeof(dimension_slot), "%d:", ND_SLOT(n));
 
-	File_ShrinkName(dlgname_ndrom, ConfigureParams.Dimension.board[n].szRomFileName,
+	FileName_Shrink(dlgname_ndrom, ConfigureParams.Dimension.board[n].szRomFileName,
 						dimensiondlg[DLGND_NAME].w);
 	dimensiondlg[DLGND_NAME].txt = dlgname_ndrom;
 

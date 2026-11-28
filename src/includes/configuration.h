@@ -187,6 +187,7 @@ typedef struct
   bool bLoopPot;
   bool bVerbose;
   bool bVisible;
+  bool bSerialConsole;
 } CNF_BOOT;
 
 
@@ -246,6 +247,19 @@ typedef struct {
 typedef struct {
   FLPDISK drive[FLP_MAX_DRIVES];
 } CNF_FLOPPY;
+
+
+/* Serial configuration */
+#define SCC_MAX_CHANNELS 2 /* 0 = A, 1 = B */
+typedef struct {
+  bool bEnabled;
+  char szInputName[FILENAME_MAX];
+  char szOutputName[FILENAME_MAX];
+} SERIALCHANNEL;
+
+typedef struct {
+  SERIALCHANNEL channel[SCC_MAX_CHANNELS];
+} CNF_SERIAL;
 
 
 /* Ethernet configuration */
@@ -410,6 +424,7 @@ typedef struct
   CNF_SCSI      SCSI;
   CNF_MO        MO;
   CNF_FLOPPY    Floppy;
+  CNF_SERIAL    Serial;
   CNF_ENET      Ethernet;
   CNF_ROM       Rom;
   CNF_PRINTER   Printer;

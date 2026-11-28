@@ -21,7 +21,13 @@ extern void SCC_Clock_Write(void);
 
 extern void SCC_Reset(void);
 
-extern void SCC_IO_Handler(void);
+extern void SCC_Host_SetExitText(const char *text);
+extern void SCC_Host_Init(void);
+extern void SCC_Host_UnInit(void);
+extern void SCC_Host_Reset(void);
+
+extern void SCC_TX_Handler(void);
+extern void SCC_RX_Handler(void);
 
 extern void scc_receive(int ch, uint8_t val);
 

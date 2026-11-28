@@ -9,6 +9,9 @@
 /* Define if you have a readline compatible library */
 #cmakedefine HAVE_LIBREADLINE 1
 
+/* Define to 1 if you have the <termios.h> header file. */
+#cmakedefine HAVE_TERMIOS_H 1
+
 /* Define to 1 if you have the <strings.h> header file. */
 #cmakedefine HAVE_STRINGS_H 1
 
@@ -38,6 +41,9 @@
 
 /* Define to 1 if you have the `select' function. */
 #cmakedefine HAVE_SELECT 1
+
+/* Define to 1 if you have unix domain sockets */
+#cmakedefine HAVE_UNIX_DOMAIN_SOCKETS 1
 
 /* Define to 1 if you have the 'gettimeofday' function. */
 #cmakedefine HAVE_GETTIMEOFDAY 1

@@ -21,8 +21,9 @@ include(CheckStructHasMember)
 include(CheckSymbolExists)
 include(CheckCCompilerFlag)
 include(CheckCXXCompilerFlag)
-include(DistClean)
 include(CheckTypeSize)
+include(CMakeDependentOption)
+include(DistClean)
 
 # set(CMAKE_VERBOSE_MAKEFILE 1)
 
@@ -51,10 +52,8 @@ endfunction (check_large_file)
 # Conditional build features
 # ##########################
 
-set(ENABLE_DSP_EMU 1
-    CACHE BOOL "Enable DSP 56k emulator")
-set(ENABLE_TRACING 1
-    CACHE BOOL "Enable tracing messages for debugging")
+option(ENABLE_DSP_EMU "Enable DSP 56k emulator" ON)
+option(ENABLE_TRACING "Enable tracing messages for debugging" ON)
 
 # Configure Previous with AddressSanitizer:
 #   cd build; make clean; cmake -D ENABLE_ASAN:BOOL=1 -D ..
@@ -70,40 +69,26 @@ set(ENABLE_TRACING 1
 #   https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html
 #
 CHECK_C_COMPILER_FLAG("-fsanitize=address" ASAN_AVAILABLE)
-if(ASAN_AVAILABLE)
-	set(ENABLE_ASAN 0
-	    CACHE BOOL "Enable GCC/LLVM run-time address debugging (~2x slowdown)")
-endif(ASAN_AVAILABLE)
+cmake_dependent_option(ENABLE_ASAN "Enable GCC/LLVM run-time address debugging (~2x slowdown)"
+                       OFF ASAN_AVAILABLE OFF)
 
 CHECK_C_COMPILER_FLAG("-fsanitize=undefined" UBSAN_AVAILABLE)
-if(UBSAN_AVAILABLE)
-	set(ENABLE_UBSAN 0
-	    CACHE BOOL "Enable GCC/LLVM run-time undefined behavior debugging")
-endif(UBSAN_AVAILABLE)
+cmake_dependent_option(ENABLE_UBSAN "Enable GCC/LLVM run-time undefined behavior debugging"
+                       OFF UBSAN_AVAILABLE OFF)
 
 CHECK_C_COMPILER_FLAG("-fstack-protector-all -fsanitize=bounds-strict" SSP_AVAILABLE)
-if(SSP_AVAILABLE)
-	set(ENABLE_SSP 0
-	    CACHE BOOL "Enable GCC/LLVM run-time stack protection")
-endif(SSP_AVAILABLE)
+cmake_dependent_option(ENABLE_SSP "Enable GCC/LLVM run-time stack protection"
+                       OFF SSP_AVAILABLE OFF)
 
 CHECK_C_COMPILER_FLAG("-fhardened" HARDENED_AVAILABLE)
-if(HARDENED_AVAILABLE)
-	set(ENABLE_HARDENED 0
-	    CACHE BOOL "Enable GCC/LLVM run-time hardening options (for production / distros not enabling them by default)")
-endif(HARDENED_AVAILABLE)
+cmake_dependent_option(ENABLE_HARDENED "Enable GCC/LLVM run-time hardening options"
+                       OFF HARDENED_AVAILABLE OFF)
 
-if(APPLE)
-	set(ENABLE_RENDERING_THREAD 1
-	    CACHE BOOL "Enable rendering threads")
-	set(ENABLE_OSX_BUNDLE 1
-	    CACHE BOOL "Built Previous as macOS application bundle")
-else()
-	set(ENABLE_RENDERING_THREAD 0
-	    CACHE BOOL "Enable rendering threads")
-	set(ENABLE_OSX_BUNDLE 0
-	    CACHE BOOL "Built Previous as macOS application bundle")
-endif(APPLE)
+cmake_dependent_option(ENABLE_RENDERING_THREAD "Enable rendering threads"
+                       ON APPLE OFF)
+
+cmake_dependent_option(ENABLE_OSX_BUNDLE "Built Previous as macOS application bundle"
+                       ON APPLE OFF)
 
 if(ENABLE_OSX_BUNDLE)
 	set(APP_NAME "Previous")
@@ -164,11 +149,13 @@ endif(DETECTED_LFS_CFLAGS)
 # ###########################
 
 check_include_files(byteswap.h HAVE_BYTESWAP_H)
+check_include_files(termios.h HAVE_TERMIOS_H)
 check_include_files(strings.h HAVE_STRINGS_H)
 check_include_files(sys/time.h HAVE_SYS_TIME_H)
 check_include_files(sys/xattr.h HAVE_SYS_XATTR_H)
 check_include_files(arpa/inet.h HAVE_ARPA_INET_H)
 check_include_files(netinet/in.h HAVE_NETINET_IN_H)
+check_include_files("sys/socket.h;sys/un.h" HAVE_UNIX_DOMAIN_SOCKETS)
 
 # #############################
 # Check for optional functions:

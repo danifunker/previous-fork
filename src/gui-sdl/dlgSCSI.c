@@ -10,7 +10,7 @@ const char DlgSCSI_fileid[] = "Previous dlgSCSI.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "scsi.h"
 
 
@@ -170,7 +170,7 @@ void DlgSCSI_Main(void)
 	/* SCSI disk image: */
 	for (i = 0; i < ESP_MAX_DEVS; i++) {
 		if (ConfigureParams.SCSI.target[i].bDiskInserted) {
-			File_ShrinkName(dlgname_scsi[i], ConfigureParams.SCSI.target[i].szImageName,
+			FileName_Shrink(dlgname_scsi[i], ConfigureParams.SCSI.target[i].szImageName,
 							scsidlg[PUT_BUTTON(i,SCSIDLG_NAME)].w);
 		} else {
 			dlgname_scsi[i][0] = '\0';

@@ -16,6 +16,7 @@ const char Configuration_fileid[] = "Previous configuration.c";
 #include "configuration.h"
 #include "cfgopts.h"
 #include "file.h"
+#include "filename.h"
 #include "keymap.h"
 #include "log.h"
 #include "m68000.h"
@@ -178,6 +179,7 @@ static const struct Config_Tag configs_Boot[] =
 	{ "bVerbose", Bool_Tag, &ConfigureParams.Boot.bVerbose },
 	{ "bExtendedPot", Bool_Tag, &ConfigureParams.Boot.bExtendedPot },
 	{ "bVisible", Bool_Tag, &ConfigureParams.Boot.bVisible },
+	{ "bSerialConsole", Bool_Tag, &ConfigureParams.Boot.bSerialConsole },
 	{ NULL , Error_Tag, NULL }
 };
 
@@ -263,6 +265,21 @@ static const struct Config_Tag configs_Floppy[] =
 	{ "bDiskInserted3", Bool_Tag, &ConfigureParams.Floppy.drive[3].bDiskInserted },
 	{ "bWriteProtected3", Bool_Tag, &ConfigureParams.Floppy.drive[3].bWriteProtected },
 
+	{ NULL , Error_Tag, NULL }
+};
+
+/* Used to load/save Serial options */
+static const struct Config_Tag configs_Serial[] =
+{
+	{ "bSerialChannelAEnabled", Bool_Tag, &ConfigureParams.Serial.channel[0].bEnabled },
+	{ "bSerialChannelBEnabled", Bool_Tag, &ConfigureParams.Serial.channel[1].bEnabled },
+
+	{ "szSerialChannelAInput", String_Tag, ConfigureParams.Serial.channel[0].szInputName },
+	{ "szSerialChannelBInput", String_Tag, ConfigureParams.Serial.channel[1].szInputName },
+
+	{ "szSerialChannelAOutput", String_Tag, ConfigureParams.Serial.channel[0].szOutputName },
+	{ "szSerialChannelBOutput", String_Tag, ConfigureParams.Serial.channel[1].szOutputName },
+	
 	{ NULL , Error_Tag, NULL }
 };
 
@@ -372,6 +389,7 @@ static const struct Config_Tag configs_Dimension[] =
 	{ NULL , Error_Tag, NULL }
 };
 
+
 /*-----------------------------------------------------------------------*/
 /**
  * Set default configuration values.
@@ -422,6 +440,7 @@ void Configuration_SetDefault(void)
 	ConfigureParams.Boot.bVerbose = true;
 	ConfigureParams.Boot.bExtendedPot = false;
 	ConfigureParams.Boot.bVisible = false;
+	ConfigureParams.Boot.bSerialConsole = false;
 
 	/* Set defaults for SCSI disks */
 	for (i = 0; i < ESP_MAX_DEVS; i++) {
@@ -448,15 +467,22 @@ void Configuration_SetDefault(void)
 		ConfigureParams.Floppy.drive[i].bWriteProtected = false;
 	}
 
+	/* Set defaults for serial ports */
+	for (i = 0; i < SCC_MAX_CHANNELS; i++) {
+		ConfigureParams.Serial.channel[i].bEnabled = false;
+		strcpy(ConfigureParams.Serial.channel[i].szInputName, "");
+		strcpy(ConfigureParams.Serial.channel[i].szOutputName, "");
+	}
+
 	/* Set defaults for Ethernet */
 	ConfigureParams.Ethernet.bEthernetConnected = false;
 	ConfigureParams.Ethernet.bTwistedPair = false;
 	ConfigureParams.Ethernet.bNetworkTime = false;
 	ConfigureParams.Ethernet.nHostInterface = ENET_SLIRP;
 	strcpy(ConfigureParams.Ethernet.szInterfaceName, "");
-	File_MakePathBuf(ConfigureParams.Ethernet.nfs[0].szPathName,
-	                 sizeof(ConfigureParams.Ethernet.nfs[0].szPathName),
-	                 Paths_GetUserHome(), "", NULL);
+	FileName_MakePathBuf(ConfigureParams.Ethernet.nfs[0].szPathName,
+	                     sizeof(ConfigureParams.Ethernet.nfs[0].szPathName),
+	                     Paths_GetUserHome(), "", NULL);
 	for (i = 1; i < EN_MAX_SHARES; i++) {
 		strcpy(ConfigureParams.Ethernet.nfs[i].szPathName, "");
 		snprintf(ConfigureParams.Ethernet.nfs[i].szHostName, 
@@ -491,9 +517,9 @@ void Configuration_SetDefault(void)
 	ConfigureParams.Printer.bPrinterConnected = false;
 	ConfigureParams.Printer.nPaperSize = PAPER_A4;
 	ConfigureParams.Printer.nFileFormat = FORMAT_PNG;
-	File_MakePathBuf(ConfigureParams.Printer.szPrintToFileName,
-	                 sizeof(ConfigureParams.Printer.szPrintToFileName),
-	                 Paths_GetUserHome(), "", NULL);
+	FileName_MakePathBuf(ConfigureParams.Printer.szPrintToFileName,
+	                     sizeof(ConfigureParams.Printer.szPrintToFileName),
+	                     Paths_GetUserHome(), "", NULL);
 
 	/* Set defaults for Screen */
 	ConfigureParams.Screen.nMode = SCREEN_SINGLE;
@@ -511,15 +537,15 @@ void Configuration_SetDefault(void)
 	ConfigureParams.Sound.bEnableSound = true;
 
 	/* Set defaults for Rom */
-	File_MakePathBuf(ConfigureParams.Rom.szRom030FileName,
-	                 sizeof(ConfigureParams.Rom.szRom030FileName),
-	                 Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
-	File_MakePathBuf(ConfigureParams.Rom.szRom040FileName,
-	                 sizeof(ConfigureParams.Rom.szRom040FileName),
-	                 Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
-	File_MakePathBuf(ConfigureParams.Rom.szRomTurboFileName,
-	                 sizeof(ConfigureParams.Rom.szRomTurboFileName),
-	                 Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
+	FileName_MakePathBuf(ConfigureParams.Rom.szRom030FileName,
+	                     sizeof(ConfigureParams.Rom.szRom030FileName),
+	                     Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
+	FileName_MakePathBuf(ConfigureParams.Rom.szRom040FileName,
+	                     sizeof(ConfigureParams.Rom.szRom040FileName),
+	                     Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
+	FileName_MakePathBuf(ConfigureParams.Rom.szRomTurboFileName,
+	                     sizeof(ConfigureParams.Rom.szRomTurboFileName),
+	                     Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
 
 	ConfigureParams.Rom.bUseCustomMac = false;
 	memset(ConfigureParams.Rom.nRomCustomMac, 0,
@@ -554,14 +580,14 @@ void Configuration_SetDefault(void)
 		ConfigureParams.Dimension.board[i].nMemoryBankSize[1] = 4;
 		ConfigureParams.Dimension.board[i].nMemoryBankSize[2] = 4;
 		ConfigureParams.Dimension.board[i].nMemoryBankSize[3] = 4;
-		File_MakePathBuf(ConfigureParams.Dimension.board[i].szRomFileName,
-		                 sizeof(ConfigureParams.Dimension.board[i].szRomFileName),
-		                 Paths_GetDataDir(), "ND_step1_v43", "BIN");
+		FileName_MakePathBuf(ConfigureParams.Dimension.board[i].szRomFileName,
+		                     sizeof(ConfigureParams.Dimension.board[i].szRomFileName),
+		                     Paths_GetDataDir(), "ND_step1_v43", "BIN");
 	}
 
 	/* Initialize the configuration file name */
-	if (File_MakePathBuf(sConfigFileName, sizeof(sConfigFileName),
-	                     psHomeDir, "previous", "cfg"))
+	if (FileName_MakePathBuf(sConfigFileName, sizeof(sConfigFileName),
+	                         psHomeDir, "previous", "cfg"))
 	{
 		strcpy(sConfigFileName, "previous.cfg");
 	}
@@ -814,36 +840,40 @@ void Configuration_Apply(bool bReset)
 	Configuration_CheckPeripheralSettings();
 
 	/* Clean file and directory names */
-	File_MakeAbsoluteName(ConfigureParams.Rom.szRom030FileName);
-	File_MakeAbsoluteName(ConfigureParams.Rom.szRom040FileName);
-	File_MakeAbsoluteName(ConfigureParams.Rom.szRomTurboFileName);
-	File_MakeAbsoluteName(ConfigureParams.Printer.szPrintToFileName);
+	FileName_MakeAbsolute(ConfigureParams.Rom.szRom030FileName);
+	FileName_MakeAbsolute(ConfigureParams.Rom.szRom040FileName);
+	FileName_MakeAbsolute(ConfigureParams.Rom.szRomTurboFileName);
+	FileName_MakeAbsolute(ConfigureParams.Printer.szPrintToFileName);
 
 	for (i = 0; i < ND_MAX_BOARDS; i++) {
-		File_MakeAbsoluteName(ConfigureParams.Dimension.board[i].szRomFileName);
+		FileName_MakeAbsolute(ConfigureParams.Dimension.board[i].szRomFileName);
 	}
 
 	for (i = 0; i < ESP_MAX_DEVS; i++) {
-		File_MakeAbsoluteName(ConfigureParams.SCSI.target[i].szImageName);
+		FileName_MakeAbsolute(ConfigureParams.SCSI.target[i].szImageName);
 	}
 
 	for (i = 0; i < MO_MAX_DRIVES; i++) {
-		File_MakeAbsoluteName(ConfigureParams.MO.drive[i].szImageName);
+		FileName_MakeAbsolute(ConfigureParams.MO.drive[i].szImageName);
 	}
 
 	for (i = 0; i < FLP_MAX_DRIVES; i++) {
-		File_MakeAbsoluteName(ConfigureParams.Floppy.drive[i].szImageName);
+		FileName_MakeAbsolute(ConfigureParams.Floppy.drive[i].szImageName);
 	}
 
 	/* make sure there are no trailing path separators */
 	for (i = 0; i < EN_MAX_SHARES; i++) {
-		File_CleanFileName(ConfigureParams.Ethernet.nfs[i].szPathName);
+		FileName_RemoveSlashes(ConfigureParams.Ethernet.nfs[i].szPathName);
 	}
-	File_CleanFileName(ConfigureParams.Printer.szPrintToFileName);
+	FileName_RemoveSlashes(ConfigureParams.Printer.szPrintToFileName);
 
 	/* make path names absolute, but handle special file names */
-	File_MakeAbsoluteSpecialName(ConfigureParams.Log.sLogFileName);
-	File_MakeAbsoluteSpecialName(ConfigureParams.Log.sTraceFileName);
+	for (i = 0; i < SCC_MAX_CHANNELS; i++) {
+		FileName_MakeAbsoluteSpecial(ConfigureParams.Serial.channel[i].szInputName);
+		FileName_MakeAbsoluteSpecial(ConfigureParams.Serial.channel[i].szOutputName);
+	}
+	FileName_MakeAbsoluteSpecial(ConfigureParams.Log.sLogFileName);
+	FileName_MakeAbsoluteSpecial(ConfigureParams.Log.sTraceFileName);
 }
 
 
@@ -1031,6 +1061,7 @@ void Configuration_Load(const char *psFileName)
 	Configuration_LoadSection(psFileName, configs_SCSI, "[HardDisk]");
 	Configuration_LoadSection(psFileName, configs_MO, "[MagnetoOptical]");
 	Configuration_LoadSection(psFileName, configs_Floppy, "[Floppy]");
+	Configuration_LoadSection(psFileName, configs_Serial, "[Serial]");
 	Configuration_LoadSection(psFileName, configs_Ethernet, "[Ethernet]");
 	Configuration_LoadSection(psFileName, configs_Rom, "[ROM]");
 	Configuration_LoadSection(psFileName, configs_Printer, "[Printer]");
@@ -1082,6 +1113,7 @@ void Configuration_Save(void)
 	Configuration_SaveSection(sConfigFileName, configs_SCSI, "[HardDisk]");
 	Configuration_SaveSection(sConfigFileName, configs_MO, "[MagnetoOptical]");
 	Configuration_SaveSection(sConfigFileName, configs_Floppy, "[Floppy]");
+	Configuration_SaveSection(sConfigFileName, configs_Serial, "[Serial]");
 	Configuration_SaveSection(sConfigFileName, configs_Ethernet, "[Ethernet]");
 	Configuration_SaveSection(sConfigFileName, configs_Rom, "[ROM]");
 	Configuration_SaveSection(sConfigFileName, configs_Printer, "[Printer]");

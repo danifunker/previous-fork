@@ -96,7 +96,7 @@ FILE *TraceFile = NULL;
 /* SDL GUI Alerts can show 4*50 chars at max, and much longer
  * console messages are not very readable either, just slow
  */
-#define MAX_MSG_LEN 256
+#define MAX_DIAG_MSG_LEN 256
 #define REPEAT_LIMIT_INIT 8
 
 /* FILE* for output stream, message line repeat suppression limit,
@@ -108,7 +108,7 @@ static struct {
 	FILE *fp;
 	int limit;
 	int count;
-	char prev[MAX_MSG_LEN];
+	char prev[MAX_DIAG_MSG_LEN];
 } MsgState;
 
 static FILE *hLogFile = NULL;
@@ -117,7 +117,6 @@ static FILE *hLogFile = NULL;
 static LOGTYPE TextLogLevel;
 static LOGTYPE AlertDlgLogLevel;
 
-/*-----------------------------------------------------------------------*/
 /**
  * Set default files to stderr (used at the very start, before parsing options)
  */
@@ -187,6 +186,18 @@ void Log_UnInit(void)
 	TraceFile = File_Close(TraceFile);
 }
 
+
+/**
+ * Return log file if log level matches
+ */
+FILE* Log_GetFile(LOGTYPE nType) {
+	if (hLogFile && nType <= TextLogLevel ) {
+		return hLogFile;
+	}
+	return NULL;
+}
+
+
 /*-----------------------------------------------------------------------
  * log/trace message repeat suppression handling
  */
@@ -246,7 +257,8 @@ static void addMsgRepeat(FILE *fp, const char *line)
 }
 
 /**
- * Output pending messages repeat info and reset repeat info.
+ * Init message repeat buffer (if needed), output pending messages
+ * repeat info and reset repeat info.
  */
 void Log_ResetMsgRepeat(void)
 {
@@ -280,66 +292,58 @@ void Log_ToggleMsgRepeat(void)
 	Log_ResetMsgRepeat();
 }
 
+
 /*-----------------------------------------------------------------------*/
 /**
- * Add log prefix to given string and return its lenght
+ * Output string to log file, arguments as a va_list
  */
-static int Log_AddPrefix(char *msg, int len, LOGTYPE idx)
+static void Log_VPrintf(const char *psFormat, va_list args)
 {
-#if 0
-	static const char* prefix[] = LOG_NAMES;
+	char msg[MAX_DIAG_MSG_LEN];
+	int count, len = sizeof(msg);
 
-	assert(idx >= 0 && idx < ARRAY_SIZE(prefix));
-	return snprintf(msg, len, "%s: ", prefix[idx]);
-#else
-	return 0;
-#endif
-}
+	assert(len > 7);
 
-/**
- * Add a new-line if it's missing. 'msg' points to place
- * where it should be, and size is buffer size.
- */
-static void addMissingNewline(char *msg, int size)
-{
-	assert(size > 2);
-	if (size > 2 && msg[0] != '\n')
+	count = vsnprintf(msg, len, psFormat, args);
+
+	if (count > 0)
 	{
-		msg[1] = '\n';
-		msg[2] = '\0';
+		/* buffer was too small for message with newline? */
+		if (count > len - 1 || (count == len - 1 && msg[count - 1] != '\n'))
+		{
+			count = len - 1;
+			/* replace end of message with dots to indicate truncation */
+			memcpy(msg + count - 6, "[...]\n", 6);
+		}
+		else if (msg[count - 1] != '\n')
+		{
+			/* add missing newline character to end of message */
+			msg[count++] = '\n';
+		}
+		/* write message to log file and check for success */
+		if (fwrite(msg, 1, count, hLogFile) != (size_t)count)
+		{
+			fprintf(stderr, "Error while writing log message\n");
+		}
+	}
+	else if (count < 0)
+	{
+		fprintf(stderr, "Error while formatting log message\n");
 	}
 }
 
-
-/*-----------------------------------------------------------------------*/
 /**
  * Output string to log file
  */
-void Log_PrintfInt(LOGTYPE nType, const char *psFormat, ...)
+void Log_Printf(LOGTYPE nType, const char *psFormat, ...)
 {
-	if (!(hLogFile && nType <= TextLogLevel))
-		return;
-
-	char line[sizeof(MsgState.prev)];
-	int count, len = sizeof(line);
-	char *msg = line;
-
-	count = Log_AddPrefix(line, len, nType);
-	msg += count;
-	len -= count;
-
-	va_list argptr;
-	va_start(argptr, psFormat);
-	count = vsnprintf(msg, len, psFormat, argptr);
-	va_end(argptr);
-	msg += count;
-	len -= count;
-
-	addMissingNewline(msg-1, len+1);
-	if (MsgState.limit)
-		addMsgRepeat(hLogFile, line);
-	else
-		fputs(line, hLogFile);
+	if (hLogFile && nType <= TextLogLevel)
+	{
+		va_list argptr;
+		va_start(argptr, psFormat);
+		Log_VPrintf(psFormat, argptr);
+		va_end(argptr);
+	}
 }
 
 
@@ -354,35 +358,60 @@ void Log_AlertDlg(LOGTYPE nType, const char *psFormat, ...)
 	/* Output to log file: */
 	if (hLogFile && nType <= TextLogLevel)
 	{
-		char line[sizeof(MsgState.prev)];
-		int count, len = sizeof(line);
-		char *msg = line;
-
-		count = Log_AddPrefix(line, len, nType);
-		msg += count;
-		len -= count;
-
 		va_start(argptr, psFormat);
-		count = vsnprintf(msg, len, psFormat, argptr);
+		Log_VPrintf(psFormat, argptr);
 		va_end(argptr);
-		msg += count;
-		len -= count;
-
-		addMissingNewline(msg-1, len+1);
-		if (MsgState.limit)
-			addMsgRepeat(hLogFile, line);
-		else
-			fputs(line, hLogFile);
 	}
 
 	/* Show alert dialog box: */
 	if (nType <= AlertDlgLogLevel)
 	{
-		char buf[MAX_MSG_LEN];
+		char buf[MAX_DIAG_MSG_LEN];
 		va_start(argptr, psFormat);
 		vsnprintf(buf, sizeof(buf), psFormat, argptr);
 		va_end(argptr);
 		DlgAlert_Notice(buf);
+	}
+}
+
+
+/*-----------------------------------------------------------------------*/
+/**
+ * Print up to 64 KB of data as hexadecimal numbers in blocks of 16 bytes
+ */
+static const char dec2hex[16] =
+{ 
+	'0', '1', '2', '3', '4', '5', '6', '7', 
+	'8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
+};
+
+void Log_PrintData(LOGTYPE nType, const uint8_t* buf, size_t size)
+{
+	if (hLogFile && nType <= TextLogLevel)
+	{
+		if (buf && size > 0 && size <= 64 * 1024)
+		{
+			size_t len = size * 3;
+			char* str = malloc(len);
+			if (str)
+			{
+				char* p = str;
+				size_t i = 0;
+				while (i < size)
+				{
+					uint8_t val = buf[i++];
+					*p++ = dec2hex[val >> 4];
+					*p++ = dec2hex[val & 15];
+					*p++ = ((i % 16) && (i != size)) ? ' ' : '\n';
+				}
+				size = fwrite(str, 1, len, hLogFile);
+				free(str);
+				if (size == len) {
+					return;
+				}
+			}
+		}
+		fprintf(stderr, "Error while logging data\n");
 	}
 }
 
@@ -519,6 +548,16 @@ Log_ParseOptionFlags (const char *FlagsStr, flagname_t *Flags, int MaxFlags, uin
 }
 
 /**
+ * Parse/check specified exception flags.
+ * Return error string or NULL for success.
+ */
+const char* Log_CheckExceptionDebugMask (const char *FlagsStr)
+{
+	uint64_t mask = ConfigureParams.Debugger.nExceptionDebugMask;
+	return Log_ParseOptionFlags(FlagsStr, ExceptionFlags, ARRAY_SIZE(ExceptionFlags), &mask);
+}
+
+/**
  * Parse exception flags and store results in ExceptionDebugMask.
  * Return error string or NULL for success.
  * 
@@ -536,6 +575,16 @@ const char* Log_SetExceptionDebugMask (const char *FlagsStr)
 }
 
 #if ENABLE_TRACING
+
+/**
+ * Parse/check specified trace flags.
+ * Return error string or NULL for success.
+ */
+const char* Log_CheckTraceOptions (const char *FlagsStr)
+{
+	uint64_t flags = LogTraceFlags;
+	return Log_ParseOptionFlags(FlagsStr, TraceFlags, ARRAY_SIZE(TraceFlags), &flags);
+}
 
 /**
  * Parse trace flags and store results in LogTraceFlags.

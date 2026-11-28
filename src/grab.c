@@ -13,6 +13,7 @@ const char Grab_fileid[] = "Previous grab.c";
 #include "log.h"
 #include "dimension.hpp"
 #include "file.h"
+#include "filename.h"
 #include "paths.h"
 #include "statusbar.h"
 #include "m68000.h"
@@ -383,11 +384,11 @@ static char* Grab_GetPath(const char* szName, int nCount, int nDigits) {
 			snprintf(szFileName, sizeof(szFileName), "%s_%.*d", szName, nDigits, i);
 #if HAVE_LIBPNG
 			if (ConfigureParams.Printer.nFileFormat == FORMAT_PNG) {
-				szPathName = File_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "png");
+				szPathName = FileName_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "png");
 			} else
 #endif
 			{
-				szPathName = File_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "tiff");
+				szPathName = FileName_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "tiff");
 			}
 			
 			if (!File_Exists(szPathName)) {
@@ -750,7 +751,7 @@ static void Grab_OpenSoundFile(void)
 		/* Build file name */
 		for (i = 0; i < 1000; i++) {
 			snprintf(szFileName, sizeof(szFileName), "next_sound_%03d", i);
-			szPathName = File_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "aiff");
+			szPathName = FileName_MakePath(ConfigureParams.Printer.szPrintToFileName, szFileName, "aiff");
 			
 			if (File_Exists(szPathName)) {
 				free(szPathName);

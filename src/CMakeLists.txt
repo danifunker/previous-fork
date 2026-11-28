@@ -1,9 +1,9 @@
 
 set(SOURCES
-	adb.c bmap.c cfgopts.c configuration.c change.c cycInt.c dialog.c dma.c 
-	esp.c enet_slirp.c enet_pcap.c ethernet.c file.c floppy.c grab.c ioMem.c 
-	ioMemTabNEXT.c ioMemTabTurbo.c kms.c m68000.c main.c mo.c nbic.c ncc.c 
-	paths.c printer.c queue.c ramdac.c reset.c rom.c rs.c rtcnvram.c scandir.c 
+	adb.c bmap.c cfgopts.c change.c configuration.c control.c cycInt.c dialog.c dma.c 
+	esp.c enet_slirp.c enet_pcap.c ethernet.c file.c filename.c floppy.c grab.c 
+	ioMem.c ioMemTabNEXT.c ioMemTabTurbo.c kms.c m68000.c main.c mo.c nbic.c ncc.c 
+	options.c paths.c printer.c queue.c ramdac.c reset.c rom.c rs.c rtcnvram.c scandir.c 
 	scc.c scsi.c shortcut.c snd.c str.c sysReg.c tablet.c timing.c tmc.c video.c 
 	NextBus.cpp)
 
@@ -113,7 +113,7 @@ elseif(WIN32)
 # Other targets, use default sources
 else()
 	add_executable(${APP_NAME} ${SOURCES})
-endif(ENABLE_OSX_BUNDLE)
+endif()
 
 target_link_libraries(${APP_NAME} Debug GuiSdl UaeCpu DSP Dimension Slirp SoftFloat ${SDL3_LIBRARIES})
 

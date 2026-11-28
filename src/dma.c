@@ -236,10 +236,15 @@ void DMA_CSR_Write(void) {
                 dma[channel].csr &= ~DMA_ENABLE;
             }
             dma_m2m();
+        } else if (channel == CHANNEL_EN_TX) {
+            dma_enet_start_read(0);
         }
     }
     if ((writecsr&DMA_CLRCOMPLETE) && (dma[channel].csr&DMA_ENABLE)) {
         dma[channel].csr &= ~DMA_COMPLETE;
+        if (channel == CHANNEL_EN_TX) {
+            dma_enet_start_read(0);
+        }
     }
     if (!(dma[channel].csr&DMA_COMPLETE)) {
         set_interrupt(interrupt, RELEASE_INT);
@@ -792,47 +797,48 @@ void dma_printer_read_memory(void) {
 }
 
 
-/* Channel Ethernet (this channel does not use DMA buffering) */
-#define EN_EOP      0x80000000 /* end of packet */
-#define EN_BOP      0x40000000 /* beginning of packet */
+/* Channel Ethernet (DMA buffering not implemented) */
+#define EN_EOP      0x80000000 /* end of packet (inverted on receiver) */
+#define EN_BOP      0x40000000 /* beginning of packet (inverted on receiver) */
 #define ENADDR(x)   ((x)&~(EN_EOP|EN_BOP))
 
 static void dma_enet_interrupt(int channel) {
-    int interrupt = get_interrupt_type(channel);
-    
-    dma[channel].csr |= DMA_COMPLETE;
-    
-    if (dma[channel].csr & DMA_SUPDATE) { /* if we are in chaining mode */
-        /* Update pointers */
-        dma[channel].next = dma[channel].start;
-        dma[channel].limit = dma[channel].stop;
-        if (ConfigureParams.System.bTurbo) {
-            dma[channel].saved_next = dma[channel].next;
+    if (dma[channel].csr & DMA_COMPLETE) {
+        int interrupt = get_interrupt_type(channel);
+        
+        if (dma[channel].csr & DMA_SUPDATE) { /* if we are in chaining mode */
+            /* Update pointers */
+            dma[channel].next = dma[channel].start;
+            dma[channel].limit = dma[channel].stop;
+            if (ConfigureParams.System.bTurbo) {
+                dma[channel].saved_next = dma[channel].next;
+            }
+            /* Set bits in CSR */
+            dma[channel].csr &= ~DMA_SUPDATE; /* 1st done */
+        } else {
+            dma[channel].csr &= ~DMA_ENABLE; /* all done */
         }
-        /* Set bits in CSR */
-        dma[channel].csr &= ~DMA_SUPDATE; /* 1st done */
-    } else {
-        dma[channel].csr &= ~DMA_ENABLE; /* all done */
+        set_interrupt(interrupt, SET_INT);
     }
-    set_interrupt(interrupt, SET_INT);
 }
 
-void dma_enet_write_memory(bool eop) {
+bool dma_enet_write_memory(bool bop, bool eop) {
     Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Receive: Write to memory at $%08x, %i bytes",
                dma[CHANNEL_EN_RX].next,dma[CHANNEL_EN_RX].limit-dma[CHANNEL_EN_RX].next);
     
     if (!(dma[CHANNEL_EN_RX].csr&DMA_ENABLE)) {
         Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Receive: Error! DMA not enabled!");
-        return;
+        return bop;
     }
-    if ((dma[CHANNEL_EN_RX].limit%DMA_BURST_SIZE) || (dma[CHANNEL_EN_RX].next%DMA_BURST_SIZE)) {
-        Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Receive: Error! Bad alignment! (Next: $%08X, Limit: $%08X)",
-                   dma[CHANNEL_EN_RX].next, dma[CHANNEL_EN_RX].limit);
-        abort();
-    }
-    
-    if (enet_rx_buffer.size == enet_rx_buffer.limit) {
-        dma[CHANNEL_EN_RX].saved_next = dma[CHANNEL_EN_RX].next; /* confirmed */
+    if (!enet_rx_buffer.frag) {
+        if ((dma[CHANNEL_EN_RX].limit%DMA_BURST_SIZE) || (dma[CHANNEL_EN_RX].next%DMA_BURST_SIZE)) {
+            Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Receive: Error! Bad alignment! (Next: $%08X, Limit: $%08X)",
+                       dma[CHANNEL_EN_RX].next, dma[CHANNEL_EN_RX].limit);
+            return bop;
+        }
+        if (enet_rx_buffer.size == enet_rx_buffer.limit) {
+            dma[CHANNEL_EN_RX].saved_next = dma[CHANNEL_EN_RX].next; /* confirmed */
+        }
     }
     
     TRY(prb) {
@@ -841,47 +847,128 @@ void dma_enet_write_memory(bool eop) {
             enet_rx_buffer.size--;
             dma[CHANNEL_EN_RX].next++;
         }
+        if ((eop && enet_rx_buffer.size==0) || ENADDR(dma[CHANNEL_EN_RX].next)==dma[CHANNEL_EN_RX].limit) {
+            enet_rx_buffer.frag = 0;
+            dma[CHANNEL_EN_RX].csr |= DMA_COMPLETE;
+            if (!bop) {
+                Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Receive: Not first buffer.");
+                dma[CHANNEL_EN_RX].next |= EN_BOP;
+            }
+            if (!eop || enet_rx_buffer.size>0) {
+                Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Receive: Not last buffer.");
+                dma[CHANNEL_EN_RX].next |= EN_EOP;
+            }
+            if (enet_rx_buffer.size==0) {
+                /* Save last byte count */
+                dma[CHANNEL_EN_RX].saved_limit = dma[CHANNEL_EN_RX].next;
+                if (ConfigureParams.System.bTurbo) {
+                    saved_nibble = dma[CHANNEL_EN_RX].next%DMA_BURST_SIZE;
+                    if (!(dma[CHANNEL_EN_RX].csr&DMA_SUPDATE)) {
+                        dma[CHANNEL_EN_RX].next -= saved_nibble;
+                        if (dma[CHANNEL_EN_RX].next<dma[CHANNEL_EN_RX].limit) {
+                            dma[CHANNEL_EN_RX].next += DMA_BURST_SIZE;
+                        }
+                    }
+                }
+            }
+            bop = false;
+        } else {
+            Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Receive: Transfer incomplete. Continuing.");
+            enet_rx_buffer.frag = 1;
+        }
     } CATCH(prb) {
         Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Receive: Bus error while writing to %08x",dma[CHANNEL_EN_RX].next);
         dma[CHANNEL_EN_RX].csr &= ~DMA_ENABLE;
         dma[CHANNEL_EN_RX].csr |= (DMA_COMPLETE|DMA_BUSEXC);
     } ENDTRY
     
-    if (enet_rx_buffer.size==0) {
-        /* Save last byte count */
-        dma[CHANNEL_EN_RX].saved_limit = dma[CHANNEL_EN_RX].next;
-        if (ConfigureParams.System.bTurbo) {
-            saved_nibble = dma[CHANNEL_EN_RX].next%DMA_BURST_SIZE;
-            if (!(dma[CHANNEL_EN_RX].csr&DMA_SUPDATE)) {
-                dma[CHANNEL_EN_RX].next -= saved_nibble;
-                if (dma[CHANNEL_EN_RX].next<dma[CHANNEL_EN_RX].limit) {
-                    dma[CHANNEL_EN_RX].next += DMA_BURST_SIZE;
+    dma_enet_interrupt(CHANNEL_EN_RX);
+    
+    return bop;
+}
+
+static int32_t dma_enet_tx_size;
+
+void dma_enet_start_read(int32_t rx_pending) {
+    if (dma[CHANNEL_EN_TX].csr&DMA_ENABLE) {
+        int32_t tx_size = ENADDR(dma[CHANNEL_EN_TX].limit) - dma[CHANNEL_EN_TX].next;
+        Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: %d bytes available", tx_size);
+
+        if (enet_loopback_enabled()) {
+            if (dma[CHANNEL_EN_RX].csr&DMA_ENABLE) {
+                int32_t rx_size = dma[CHANNEL_EN_RX].limit - dma[CHANNEL_EN_RX].next;
+                int32_t tx_tail = 0;
+                if (rx_pending > 0 && rx_size - rx_pending <= 0 && (dma[CHANNEL_EN_RX].csr&DMA_SUPDATE)) {
+                    rx_size += dma[CHANNEL_EN_RX].stop - dma[CHANNEL_EN_RX].start - rx_pending;
+                    Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: %d bytes pending, %d bytes limit", rx_pending, rx_size);
                 }
+                if (rx_size > EN_PACKET_MAX) {
+                    rx_size = EN_PACKET_MAX;
+                }
+                if (!ConfigureParams.System.bTurbo) {
+                    if ((dma[CHANNEL_EN_TX].limit&EN_EOP) || enet_tx_buffer.count < 2) {
+                        tx_tail = 15;
+                    }
+                }
+                if (tx_size - tx_tail > rx_size) {
+                    Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: %d bytes available, %d bytes limit", tx_size, rx_size);
+                    tx_size = rx_size;
+                }
+            } else {
+                Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Transmit: Not sending loopback packet (receiver disabled)");
+                tx_size = 0;
             }
+        } else if (enet_tx_buffer.size + tx_size - 15 > enet_tx_buffer.limit) {
+            Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Transmit: Error! Invalid packet size (%d bytes)!", tx_size);
+            tx_size = 0;
         }
-        if (eop) { /* TODO: check if this is correct */
-            Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Receive: Last buffer of chain done.");
-            dma[CHANNEL_EN_RX].next|=EN_BOP;
+        
+        if (!CycInt_EventPending(EVENT_ENET_TX)) {
+            uint64_t delay = (tx_size > 125) ? (tx_size * 0.8) : 100;
+            dma_enet_tx_size = tx_size;
+            CycInt_AddTimeEvent(delay, 0, EVENT_ENET_TX);
         }
     }
-
-    dma_enet_interrupt(CHANNEL_EN_RX);
 }
 
 bool dma_enet_read_memory(void) {
+    bool eop = false;
+    
     if (dma[CHANNEL_EN_TX].csr&DMA_ENABLE) {
         Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: Read from memory at $%08x, %i bytes",
                    dma[CHANNEL_EN_TX].next,ENADDR(dma[CHANNEL_EN_TX].limit)-dma[CHANNEL_EN_TX].next);
         
-        if (enet_tx_buffer.size == 0) {
+        if (enet_tx_buffer.size == 0 && enet_tx_buffer.frag == 0) {
             dma[CHANNEL_EN_TX].saved_next = dma[CHANNEL_EN_TX].next;
         }
         
         TRY(prb) {
-            while (dma[CHANNEL_EN_TX].next<ENADDR(dma[CHANNEL_EN_TX].limit) && enet_tx_buffer.size<enet_tx_buffer.limit) {
+            while (dma[CHANNEL_EN_TX].next<ENADDR(dma[CHANNEL_EN_TX].limit) && enet_tx_buffer.size<dma_enet_tx_size) {
                 enet_tx_buffer.data[enet_tx_buffer.size]=get_byte(dma[CHANNEL_EN_TX].next);
                 enet_tx_buffer.size++;
                 dma[CHANNEL_EN_TX].next++;
+            }
+            if (dma[CHANNEL_EN_TX].next==ENADDR(dma[CHANNEL_EN_TX].limit)) {
+                enet_tx_buffer.frag = 0;
+                dma[CHANNEL_EN_TX].csr |= DMA_COMPLETE;
+                if ((dma[CHANNEL_EN_TX].limit&EN_EOP) || ConfigureParams.System.bTurbo) {
+                    Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: Packet done.");
+                    eop = true;
+                }
+                if (!ConfigureParams.System.bTurbo) {
+                    enet_tx_buffer.count = eop ? 0 : enet_tx_buffer.count + 1;
+                    if (enet_tx_buffer.count < 3) {
+                        enet_tx_buffer.size -= 15;
+                    }
+                    if (enet_tx_buffer.size < 0) {
+                        Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Transmit: Error! Early EOP!");
+                        enet_tx_buffer.size = 0;
+                    }
+                }
+            } else if (dma_enet_tx_size > 0) {
+                Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: Transfer incomplete. Continuing.");
+                enet_tx_buffer.frag = 1;
+                dma_enet_start_read(dma_enet_tx_size);
             }
         } CATCH(prb) {
             Log_Printf(LOG_WARN, "[DMA] Channel Ethernet Transmit: Bus error while writing to %08x",dma[CHANNEL_EN_TX].next);
@@ -889,14 +976,9 @@ bool dma_enet_read_memory(void) {
             dma[CHANNEL_EN_TX].csr |= (DMA_COMPLETE|DMA_BUSEXC);
         } ENDTRY
         
-        if (dma[CHANNEL_EN_TX].limit&EN_EOP) {
-            Log_Printf(LOG_DMA_LEVEL, "[DMA] Channel Ethernet Transmit: Packet done.");
-            dma_enet_interrupt(CHANNEL_EN_TX);
-            return true;
-        }
         dma_enet_interrupt(CHANNEL_EN_TX);
     }
-    return false;
+    return eop;
 }
 
 
@@ -1168,9 +1250,15 @@ void TDMA_CSR_Write(void) {
     }
     if (writecsr&DMA_SETENABLE) {
         dma[channel].csr |= DMA_ENABLE;
+        if (channel == CHANNEL_EN_TX) {
+            dma_enet_start_read(0);
+        }
     }
-    if (writecsr&DMA_CLRCOMPLETE) {
+    if ((writecsr&DMA_CLRCOMPLETE) && (dma[channel].csr&DMA_ENABLE)) {
         dma[channel].csr &= ~DMA_COMPLETE;
+        if (channel == CHANNEL_EN_TX) {
+            dma_enet_start_read(0);
+        }
     }
     if (!(dma[channel].csr&DMA_COMPLETE)) {
         set_interrupt(interrupt, RELEASE_INT);

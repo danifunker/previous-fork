@@ -46,6 +46,7 @@ extern "C" {
 #define DEFAULT_EXCEPTIONS (EXCEPT_BUS|EXCEPT_ADDRESS|EXCEPT_DSP)
 
 extern int ExceptionDebugMask;
+extern const char* Log_CheckExceptionDebugMask(const char *FlagsStr);
 extern const char* Log_SetExceptionDebugMask(const char *OptionsStr);
 
 
@@ -67,8 +68,6 @@ typedef enum
 	LOG_NONE	/* invalid LOG level */
 } LOGTYPE;
 
-#define LOG_NAMES {"FATAL", "ERROR", "WARN ", "INFO ", "TODO ", "DEBUG"}
-
 
 #ifndef __GNUC__
 /* assuming attributes work only for GCC */
@@ -80,11 +79,14 @@ extern void Log_SetLevels(void);
 extern int Log_Init(void);
 extern int Log_SetAlertLevel(int level);
 extern void Log_UnInit(void);
-extern void Log_PrintfInt(LOGTYPE nType, const char *psFormat, ...)
+extern FILE* Log_GetFile(LOGTYPE nType);
+extern void Log_Printf(LOGTYPE nType, const char *psFormat, ...)
 	__attribute__ ((format (printf, 2, 3)));
 extern void Log_AlertDlg(LOGTYPE nType, const char *psFormat, ...)
 	__attribute__ ((format (printf, 2, 3)));
+extern void Log_PrintData(LOGTYPE nType, const uint8_t* buf, size_t size);
 extern LOGTYPE Log_ParseOptions(const char *OptionStr);
+extern const char* Log_CheckTraceOptions(const char *FlagsStr);
 extern const char* Log_SetTraceOptions(const char *OptionsStr);
 extern char *Log_MatchTrace(const char *text, int state);
 extern void Log_ToggleMsgRepeat(void);
@@ -96,16 +98,7 @@ extern void Log_Trace(const char *format, ...)
 #undef __attribute__
 #endif
 
-#define _Log_LOG_FATAL(nType, psFormat, ...) Log_PrintfInt(nType, psFormat, ## __VA_ARGS__)
-#define _Log_LOG_ERROR(nType, psFormat, ...) Log_PrintfInt(nType, psFormat, ## __VA_ARGS__)
-#define _Log_LOG_WARN(nType, psFormat, ...)  Log_PrintfInt(nType, psFormat, ## __VA_ARGS__)
-#define _Log_LOG_INFO(nType, psFormat, ...)
-#define _Log_LOG_TODO(nType, psFormat, ...)
-#define _Log_LOG_DEBUG(nType, psFormat, ...)
-#define _Log_LOG_NONE(nType, psFormat, ...)
-    
-#define LOG_LEVEL_COMBINE(prefix, nType, psFormat, ...) prefix ## nType (nType, psFormat, ## __VA_ARGS__)
-#define Log_Printf(nType, psFormat, ...) LOG_LEVEL_COMBINE(_Log_,nType, psFormat, ## __VA_ARGS__)
+
 
 /* Tracing
  * -------

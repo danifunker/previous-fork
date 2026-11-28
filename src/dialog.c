@@ -16,6 +16,7 @@ const char Dialog_fileid[] = "Previous dialog.c";
 #include "screen.h"
 #include "paths.h"
 #include "file.h"
+#include "filename.h"
 
 
 /*-----------------------------------------------------------------------*/
@@ -37,6 +38,10 @@ bool Dialog_DoProperty(void)
 	bool bLoadedSnapshot;
 	CNF_PARAMS current;
 
+	if (bSuppressDialogs) {
+		return false;
+	}
+
 	bWasActive = Main_PauseEmulation(true);
 	bForceReset = false;
 
@@ -57,7 +62,8 @@ bool Dialog_DoProperty(void)
 
 	/* Check if reset is required and ask user if he really wants to continue then */
 	if (bOKDialog && !bForceReset
-	    && Change_DoNeedReset(&current, &ConfigureParams)) {
+	    && Change_DoNeedReset(&current, &ConfigureParams)
+	    && ConfigureParams.Log.nAlertDlgLogLevel > LOG_FATAL) {
 		bOKDialog = DlgAlert_Query("The emulated system must be "
 		                           "reset to apply these changes. "
 		                           "Apply changes now and reset "
@@ -65,7 +71,7 @@ bool Dialog_DoProperty(void)
 	}
 
 	if (bQuitProgram)
-		Main_RequestQuit(true);
+		Main_RequestQuit(true, QUIT_OK);
 
 	/* Copy details to configuration */
 	if (bOKDialog) {
@@ -75,7 +81,7 @@ bool Dialog_DoProperty(void)
 	}
 
 	if (bQuitProgram)
-		Main_RequestQuit(false);
+		Main_RequestQuit(false, QUIT_OK);
 
 	if (bWasActive)
 		Main_UnPauseEmulation();
@@ -83,11 +89,44 @@ bool Dialog_DoProperty(void)
 	return bOKDialog;
 }
 
-
-/* Function to check if all necessary files exist. If loading of a file fails, we bring up a dialog to let the
- * user choose another file. This is repeated for each missing file.
+/**
+ * Wrappers for GUI dialogs. If dialogs must be suppressed, do not request user 
+ * input and exit with QUIT_MISSING_FILE.
  */
+bool bSuppressDialogs;
 
+static void Dialog_MissingRom(const char *type, char *imgname, const char *defname, bool *enabled) {
+	if (bSuppressDialogs) {
+		Log_Printf(LOG_ERROR, "ROM for %s not found: '%s'\n", type, imgname);
+		Main_RequestQuit(false, QUIT_MISSING_FILE);
+	} else {
+		DlgMissing_Rom(type, imgname, defname, enabled);
+	}
+}
+
+static void Dialog_MissingDisk(const char *type, int num, char *imgname, bool *inserted, bool *wp) {
+	if (bSuppressDialogs) {
+		Log_Printf(LOG_ERROR, "%s %d image not found: '%s'\n", type, num, imgname);
+		Main_RequestQuit(false, QUIT_MISSING_FILE);
+	} else {
+		DlgMissing_Disk(type, num, imgname, inserted, wp);
+	}
+}
+
+static void Dialog_MissingDir(const char *type, char *dirname, const char *defname) {
+	if (bSuppressDialogs) {
+		Log_Printf(LOG_ERROR, "%s directory not found: '%s'\n", type, dirname);
+		Main_RequestQuit(false, QUIT_MISSING_FILE);
+	} else {
+		DlgMissing_Dir(type, dirname, defname);
+	}
+}
+
+/**
+ * Function to check if all necessary files exist. If loading of a file fails, 
+ * we bring up a dialog to let the user choose another file. This is repeated 
+ * for each missing file.
+ */
 void Dialog_CheckFiles(void) {
 	int i;
 
@@ -100,33 +139,33 @@ void Dialog_CheckFiles(void) {
 	if (ConfigureParams.System.nMachineType == NEXT_CUBE030) {
 		szMissingFile = ConfigureParams.Rom.szRom030FileName;
 		snprintf(szMachine, sizeof(szMachine), "NeXT Computer");
-		File_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
+		FileName_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
 	} else {
 		if (ConfigureParams.System.bTurbo) {
 			szMissingFile = ConfigureParams.Rom.szRomTurboFileName;
 			snprintf(szMachine, sizeof(szMachine), "%s Turbo %s",
 			         (ConfigureParams.System.nMachineType==NEXT_CUBE040)?"NeXTcube":"NeXTstation",
 			         (ConfigureParams.System.bColor)?"Color":"");
-			File_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
+			FileName_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
 		} else {
 			szMissingFile = ConfigureParams.Rom.szRom040FileName;
 			snprintf(szMachine, sizeof(szMachine), "%s %s",
 			         (ConfigureParams.System.nMachineType==NEXT_CUBE040)?"NeXTcube":"NeXTstation",
 			         (ConfigureParams.System.bColor)?"Color":"");
-			File_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
+			FileName_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
 		}
 	}
 	while (!bQuitProgram && !File_Exists(szMissingFile)) {
-		DlgMissing_Rom(szMachine, szMissingFile, szDefault, &bEnable);
+		Dialog_MissingRom(szMachine, szMissingFile, szDefault, &bEnable);
 	}
 	for (i = 0; i < ND_MAX_BOARDS; i++) {
 		while (!bQuitProgram &&
 		       ConfigureParams.Dimension.board[i].bEnabled &&
 		       !File_Exists(ConfigureParams.Dimension.board[i].szRomFileName)) {
 			snprintf(szMachine, sizeof(szMachine), "NeXTdimension at slot %i", i*2+2);
-			File_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "ND_step1_v43", "BIN");
-			DlgMissing_Rom(szMachine, ConfigureParams.Dimension.board[i].szRomFileName,
-			               szDefault, &ConfigureParams.Dimension.board[i].bEnabled);
+			FileName_MakePathBuf(szDefault, sizeof(szDefault), Paths_GetDataDir(), "ND_step1_v43", "BIN");
+			Dialog_MissingRom(szMachine, ConfigureParams.Dimension.board[i].szRomFileName,
+			                  szDefault, &ConfigureParams.Dimension.board[i].bEnabled);
 		}
 	}
 
@@ -136,10 +175,10 @@ void Dialog_CheckFiles(void) {
 		       (ConfigureParams.SCSI.target[i].nDeviceType!=SD_NONE) &&
 		       ConfigureParams.SCSI.target[i].bDiskInserted &&
 		       !File_Exists(ConfigureParams.SCSI.target[i].szImageName)) {
-			DlgMissing_Disk("SCSI disk", i,
-			                ConfigureParams.SCSI.target[i].szImageName,
-			                &ConfigureParams.SCSI.target[i].bDiskInserted,
-			                &ConfigureParams.SCSI.target[i].bWriteProtected);
+			Dialog_MissingDisk("SCSI disk", i,
+			                   ConfigureParams.SCSI.target[i].szImageName,
+			                   &ConfigureParams.SCSI.target[i].bDiskInserted,
+			                   &ConfigureParams.SCSI.target[i].bWriteProtected);
 			if (ConfigureParams.SCSI.target[i].nDeviceType==SD_HARDDISK &&
 			    !ConfigureParams.SCSI.target[i].bDiskInserted) {
 				ConfigureParams.SCSI.target[i].nDeviceType=SD_NONE;
@@ -153,10 +192,10 @@ void Dialog_CheckFiles(void) {
 		       ConfigureParams.MO.drive[i].bDriveConnected &&
 		       ConfigureParams.MO.drive[i].bDiskInserted &&
 		       !File_Exists(ConfigureParams.MO.drive[i].szImageName)) {
-			DlgMissing_Disk("MO disk", i,
-			                ConfigureParams.MO.drive[i].szImageName,
-			                &ConfigureParams.MO.drive[i].bDiskInserted,
-			                &ConfigureParams.MO.drive[i].bWriteProtected);
+			Dialog_MissingDisk("MO disk", i,
+			                   ConfigureParams.MO.drive[i].szImageName,
+			                   &ConfigureParams.MO.drive[i].bDiskInserted,
+			                   &ConfigureParams.MO.drive[i].bWriteProtected);
 		}
 	}
 
@@ -166,18 +205,18 @@ void Dialog_CheckFiles(void) {
 		       ConfigureParams.Floppy.drive[i].bDriveConnected &&
 		       ConfigureParams.Floppy.drive[i].bDiskInserted &&
 		       !File_Exists(ConfigureParams.Floppy.drive[i].szImageName)) {
-			DlgMissing_Disk("Floppy", i,
-			                ConfigureParams.Floppy.drive[i].szImageName,
-			                &ConfigureParams.Floppy.drive[i].bDiskInserted,
-			                &ConfigureParams.Floppy.drive[i].bWriteProtected);
+			Dialog_MissingDisk("Floppy disk", i,
+			                   ConfigureParams.Floppy.drive[i].szImageName,
+			                   &ConfigureParams.Floppy.drive[i].bDiskInserted,
+			                   &ConfigureParams.Floppy.drive[i].bWriteProtected);
 		}
 	}
 	
 	/* Check if NFS shared direcory and printer output directory exist. */
 	while (!bQuitProgram && !File_DirExists(ConfigureParams.Ethernet.nfs[0].szPathName)) {
-		DlgMissing_Dir("NFS shared", ConfigureParams.Ethernet.nfs[0].szPathName, Paths_GetUserHome());
+		Dialog_MissingDir("NFS shared", ConfigureParams.Ethernet.nfs[0].szPathName, Paths_GetUserHome());
 	}
 	while (!bQuitProgram && !File_DirExists(ConfigureParams.Printer.szPrintToFileName)) {
-		DlgMissing_Dir("Printer output", ConfigureParams.Printer.szPrintToFileName, Paths_GetUserHome());
+		Dialog_MissingDir("Printer output", ConfigureParams.Printer.szPrintToFileName, Paths_GetUserHome());
 	}
 }

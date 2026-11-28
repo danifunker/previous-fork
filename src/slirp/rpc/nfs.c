@@ -380,7 +380,7 @@ static int proc_lookup(struct rpc_t* rpc) {
     if (status == NFS_OK) {
         fhandle = ft_get_fhandle(rpc->ft, &path);
         if (fhandle == 0) {
-            rpc_log(rpc, "LOOKUP %s not found", path);
+            rpc_log(rpc, "LOOKUP %s not found", path.vfs);
             status = NFSERR_NOENT;
         }
     }

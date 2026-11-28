@@ -10,7 +10,7 @@ const char DlgEthernet_fileid[] = "Previous dlgEthernet.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "paths.h"
 
 Uint8 mac_addr[6];
@@ -164,7 +164,7 @@ void DlgEthernet_Main(void)
 		snprintf(mac_addr_string, sizeof(mac_addr_string), "%02x:%02x:%02x:%02x:%02x:%02x",
 		         mac_addr[0],mac_addr[1],mac_addr[2],mac_addr[3],mac_addr[4],mac_addr[5]);
 
-		File_ShrinkName(nfs_root_string, ConfigureParams.Ethernet.nfs[0].szPathName,
+		FileName_Shrink(nfs_root_string, ConfigureParams.Ethernet.nfs[0].szPathName,
 						enetdlg[DLGENET_NFSROOT].w);
 
 		but = SDLGui_DoDialog(enetdlg);

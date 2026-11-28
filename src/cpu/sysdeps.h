@@ -486,8 +486,7 @@ extern void mallocemu_free (void *ptr);
 #endif
 
 #ifdef WINUAE_FOR_HATARI
-//#define write_log(...) Log_Printf(LOG_DEBUG, __VA_ARGS__)
-#define write_log printf
+#define write_log(...) Log_Printf(LOG_DEBUG, __VA_ARGS__)
 #elif __GNUC__ - 1 > 1 || __GNUC_MINOR__ - 1 > 6
 extern void write_log(const TCHAR *, ...);
 extern void write_logx(const TCHAR *, ...);

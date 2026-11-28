@@ -16,7 +16,11 @@ const char Main_fileid[] = "Previous main.c";
 #include "event.h"
 #include "timing.h"
 #include "configuration.h"
+#include "control.h"
+#include "options.h"
 #include "dialog.h"
+#include "file.h"
+#include "filename.h"
 #include "ioMem.h"
 #include "keymap.h"
 #include "log.h"
@@ -25,12 +29,12 @@ const char Main_fileid[] = "Previous main.c";
 #include "reset.h"
 #include "screen.h"
 #include "snd.h"
+#include "scc.h"
 #include "ethernet.h"
 #include "printer.h"
 #include "statusbar.h"
 #include "str.h"
 #include "debugui.h"
-#include "file.h"
 #include "dsp.h"
 #include "host.h"
 #include "grab.h"
@@ -50,6 +54,11 @@ volatile bool bEmulationActive = false;        /* Do not run emulation during in
 static thread_t*    nextThread;
 static semaphore_t* pauseFlag;
 #endif
+
+static int    nQuitValue;          /* Exit value */
+static int    nRunTimeout;         /* Timeout seconds, zero means no timeout */
+static time_t tRunStart;           /* Start time for timeout calculation */
+static char*  sExitFile;           /* File on which to exit */
 
 typedef const char* (*report_func)(uint64_t realTime, uint64_t hostTime);
 
@@ -97,6 +106,17 @@ static const report_t reports[] = {
 	{"ND",    nd_reports},
 	{"Host",  Timing_Report},
 };
+
+static void Main_Report(uint64_t rt, uint64_t vt) {
+	int i;
+	fprintf(stderr, "[reports]");
+	for (i = 0; i < ARRAY_SIZE(reports); i++) {
+		const char* msg = reports[i].report(rt, vt);
+		if (msg[0]) fprintf(stderr, " %s:%s", reports[i].label, msg);
+	}
+	fprintf(stderr, "\n");
+	fflush(stderr);
+}
 #endif
 
 /*-----------------------------------------------------------------------*/
@@ -170,7 +190,7 @@ void Main_HaltDialog(void) {
 	Main_PauseEmulation(true);
 	Log_Printf(LOG_WARN, "Fatal error: CPU halted!");
 	if (!DlgAlert_Query("Fatal error: CPU halted!\n\nPress OK to restart CPU or cancel to quit.")) {
-		Main_RequestQuit(false);
+		Main_RequestQuit(false, QUIT_CPU_HALT);
 	}
 	Main_UnPauseEmulation();
 }
@@ -184,19 +204,22 @@ void Main_Halt(void) {
 
 /*-----------------------------------------------------------------------*/
 /**
- * Optionally ask user whether to quit and set bQuitProgram accordingly
+ * Optionally ask user whether to quit and set bQuitProgram accordingly.
+ * Set the exit value if quitting.
  */
-void Main_RequestQuit(bool confirm) {
+void Main_RequestQuit(bool confirm, int exitval) {
 	bool bWasActive;
 
-	if (confirm) {
+	if (confirm && !bSuppressDialogs) {
 		bWasActive = Main_PauseEmulation(true);
+		nQuitValue = QUIT_OK;
 		bQuitProgram = false;	/* if set true, dialog exits */
 		bQuitProgram = DlgAlert_Query("All unsaved data will be lost.\nDo you really want to quit?");
 		if (bWasActive) {
 			Main_UnPauseEmulation();
 		}
 	} else {
+		nQuitValue = exitval;
 		bQuitProgram = true;
 	}
 
@@ -206,12 +229,50 @@ void Main_RequestQuit(bool confirm) {
 	}
 }
 
+/**
+ * Quit with QUIT_TIMEOUT after the given number of seconds.
+ */
+void Main_SetRunTimeout(int seconds) {
+	tRunStart = time(NULL);
+	nRunTimeout = seconds;
+}
+
+/**
+ * Quit with QUIT_OK as soon as the given file exists.
+ */
+void Main_SetExitFile(const char *path) {
+	free(sExitFile);
+	sExitFile = NULL;
+	if (path) {
+		/* A stale exit file must not end a new run */
+		if (File_Exists(path) && remove(path) != 0) {
+			Log_Printf(LOG_ERROR, "Can't remove stale exit file '%s'", path);
+		} else {
+			sExitFile = strdup(path);
+		}
+	}
+}
+
+/**
+ * Check if the optional quit requirements are met.
+ */
+static void Main_CheckRunLimits(void) {
+	if (sExitFile && File_Exists(sExitFile)) {
+		Log_Printf(LOG_WARN, "Exit file '%s' found, quitting.\n", sExitFile);
+		Main_RequestQuit(false, QUIT_OK);
+	} else if (nRunTimeout && difftime(time(NULL), tRunStart) >= nRunTimeout) {
+		Log_Printf(LOG_WARN, "Timeout of %d seconds reached, quitting.\n", nRunTimeout);
+		Main_RequestQuit(false, QUIT_TIMEOUT);
+	}
+}
+
 /* ----------------------------------------------------------------------- */
 /**
  * Emulator message handler. Called from emulator.
  */
 void Main_EventHandler(void) {
 	static int statusBarUpdate = 0;
+	static int controlUpdate = 0;
 #ifndef ENABLE_RENDERING_THREAD
 	if (!bEmulationActive) {
 		host_semaphore_signal(pauseFlag);
@@ -220,22 +281,21 @@ void Main_EventHandler(void) {
 		} while(!bEmulationActive);
 	}
 #endif
-	if (++statusBarUpdate > 400) {
-		uint64_t vt;
-		uint64_t rt;
+	if (++statusBarUpdate >= 400) { /* every 2 seconds */
+		uint64_t rt, vt;
 		Timing_GetTimes(&rt, &vt);
 #if ENABLE_TESTING
-		fprintf(stderr, "[reports]");
-		for(int i = 0; i < ARRAY_SIZE(reports); i++) {
-			const char* msg = reports[i].report(rt, vt);
-			if(msg[0]) fprintf(stderr, " %s:%s", reports[i].label, msg);
-		}
-		fprintf(stderr, "\n");
-		fflush(stderr);
+		Main_Report(rt, vt);
 #endif
 		Main_Speed(rt, vt);
 		Statusbar_UpdateInfo();
 		statusBarUpdate = 0;
+	}
+
+	if (++controlUpdate >= 50) { /* 4 times per second */
+		Control_CheckUpdates();
+		Main_CheckRunLimits();
+		controlUpdate = 0;
 	}
 
 #ifdef ENABLE_RENDERING_THREAD
@@ -365,12 +425,17 @@ static void Main_UnInit(void) {
 	host_thread_wait(nextThread);
 	host_semaphore_destroy(pauseFlag);
 #endif
+	SCC_Host_UnInit();
 	Sound_Pause(true);
 	Printer_UnInit();
 	Ethernet_UnInit();
 	IoMem_UnInit();
 	UI_UnInit();
 	Exit680x0();
+
+	/* Close and free control ressources */
+	Control_RemoveFifo();
+	Main_SetExitFile(NULL);
 
 	/* Close debug log file */
 	DebugUI_UnInit();
@@ -393,8 +458,8 @@ static void Main_LoadInitialConfig(void) {
 	psGlobalConfig = malloc(FILENAME_MAX);
 	if (psGlobalConfig)
 	{
-		File_MakePathBuf(psGlobalConfig, FILENAME_MAX, CONFDIR,
-		                 "previous", "cfg");
+		FileName_MakePathBuf(psGlobalConfig, FILENAME_MAX, CONFDIR,
+		                     "previous", "cfg");
 		/* Try to load the global configuration file */
 		Configuration_Load(psGlobalConfig);
 
@@ -471,8 +536,10 @@ void Main_ErrorExit(const char *msg1, const char *msg2, int errval)
 	UI_UnInit();
 
 #ifdef WIN32
-	fputs("<press Enter to exit>\n", stderr);
-	(void)fgetc(stdin);
+	if (!bSuppressDialogs) {
+		fputs("<press Enter to exit>\n", stderr);
+		(void)fgetc(stdin);
+	}
 #endif
 	exit(errval);
 }
@@ -490,14 +557,30 @@ int main(int argc, char *argv[])
 	/* Set signal handlers */
 	Main_SetSignalHandlers();
 
+	/* Logs default to stderr at start */
+	Log_Default();
+
 	/* Initialize directory strings */
 	Paths_Init(argv[0]);
+
+	/* few options need to be parsed for logging / tracing
+	 * from the early initializations to work as expected
+	 */
+	if (!Opt_InitLogging(argc, (const char * const *)argv))
+		Main_ErrorExit(NULL, NULL, QUIT_ERROR);
 
 	/* Set default configuration values */
 	Configuration_SetDefault();
 
 	/* Now load the values from the configuration file */
 	Main_LoadInitialConfig();
+
+	/* Check for any passed parameters */
+	if (!Opt_ParseParameters(argc, (const char * const *)argv))
+	{
+		Control_RemoveFifo();
+		Main_ErrorExit(NULL, NULL, QUIT_ERROR);
+	}
 
 	/* monitor type option might require "reset" -> true */
 	Configuration_Apply(true);
@@ -524,5 +607,5 @@ int main(int argc, char *argv[])
 	/* Un-init emulation system */
 	Main_UnInit();
 
-	return 0;
+	return nQuitValue;
 }

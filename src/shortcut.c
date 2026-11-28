@@ -169,7 +169,7 @@ void ShortCut_ActKey(void)
 	 case SHORTCUT_COLDRESET:
 		Main_PauseEmulation(false);
 		if (Reset_Cold())              /* Reset emulator with 'cold' (clear all) */
-			Main_RequestQuit(false);
+			Main_RequestQuit(false, QUIT_ERROR);
 		Main_UnPauseEmulation();
 		break;
 	 case SHORTCUT_SCREENSHOT:
@@ -191,7 +191,7 @@ void ShortCut_ActKey(void)
 		ShortCut_Pause();              /* Invoke Pause */
 		break;
 	 case SHORTCUT_QUIT:
-		Main_RequestQuit(true);
+		Main_RequestQuit(true, QUIT_OK);
 		break;
 	 case SHORTCUT_DIMENSION:
 		ShortCut_Dimension();
@@ -226,6 +226,7 @@ bool Shortcut_Invoke(const char *shortcut)
 	} shortcuts[] = {
 		{ SHORTCUT_MOUSEGRAB, "mousegrab" },
 		{ SHORTCUT_COLDRESET, "coldreset" },
+		{ SHORTCUT_SCREENSHOT, "screenshot" },
 		{ SHORTCUT_QUIT, "quit" },
 		{ SHORTCUT_NONE, NULL }
 	};

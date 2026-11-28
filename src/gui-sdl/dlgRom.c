@@ -10,7 +10,7 @@ const char DlgRom_fileid[] = "Previous dlgRom.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "paths.h"
 
 
@@ -73,13 +73,13 @@ void DlgRom_Main(void)
 
 	SDLGui_CenterDlg(romdlg);
 
-	File_ShrinkName(szDlgRom030Name, ConfigureParams.Rom.szRom030FileName, sizeof(szDlgRom030Name)-1);
+	FileName_Shrink(szDlgRom030Name, ConfigureParams.Rom.szRom030FileName, sizeof(szDlgRom030Name)-1);
 	romdlg[DLGROM_ROM030_NAME].txt = szDlgRom030Name;
 
-	File_ShrinkName(szDlgRom040Name, ConfigureParams.Rom.szRom040FileName, sizeof(szDlgRom040Name)-1);
+	FileName_Shrink(szDlgRom040Name, ConfigureParams.Rom.szRom040FileName, sizeof(szDlgRom040Name)-1);
 	romdlg[DLGROM_ROM040_NAME].txt = szDlgRom040Name;
 	
-	File_ShrinkName(szDlgRomTurboName, ConfigureParams.Rom.szRomTurboFileName, sizeof(szDlgRomTurboName)-1);
+	FileName_Shrink(szDlgRomTurboName, ConfigureParams.Rom.szRomTurboFileName, sizeof(szDlgRomTurboName)-1);
 	romdlg[DLGROM_ROMTURBO_NAME].txt = szDlgRomTurboName;
 
 	do
@@ -88,10 +88,10 @@ void DlgRom_Main(void)
 		switch (but)
 		{
 			case DLGROM_ROM030_DEFAULT:
-				File_MakePathBuf(ConfigureParams.Rom.szRom030FileName,
-				                 sizeof(ConfigureParams.Rom.szRom030FileName),
-				                 Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
-				File_ShrinkName(szDlgRom030Name, ConfigureParams.Rom.szRom030FileName, sizeof(szDlgRom030Name)-1);
+				FileName_MakePathBuf(ConfigureParams.Rom.szRom030FileName,
+				                     sizeof(ConfigureParams.Rom.szRom030FileName),
+				                     Paths_GetDataDir(), "Rev_1.0_v41", "BIN");
+				FileName_Shrink(szDlgRom030Name, ConfigureParams.Rom.szRom030FileName, sizeof(szDlgRom030Name)-1);
 				break;
 				
 			case DLGROM_ROM030_BROWSE:
@@ -103,10 +103,10 @@ void DlgRom_Main(void)
 				break;
 				
 			case DLGROM_ROM040_DEFAULT:
-				File_MakePathBuf(ConfigureParams.Rom.szRom040FileName,
-				                 sizeof(ConfigureParams.Rom.szRom040FileName),
-				                 Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
-				File_ShrinkName(szDlgRom040Name, ConfigureParams.Rom.szRom040FileName, sizeof(szDlgRom040Name)-1);
+				FileName_MakePathBuf(ConfigureParams.Rom.szRom040FileName,
+				                     sizeof(ConfigureParams.Rom.szRom040FileName),
+				                     Paths_GetDataDir(), "Rev_2.5_v66", "BIN");
+				FileName_Shrink(szDlgRom040Name, ConfigureParams.Rom.szRom040FileName, sizeof(szDlgRom040Name)-1);
 				break;
 				
 			case DLGROM_ROM040_BROWSE:
@@ -118,10 +118,10 @@ void DlgRom_Main(void)
 				break;
 				
 			case DLGROM_ROMTURBO_DEFAULT:
-				File_MakePathBuf(ConfigureParams.Rom.szRomTurboFileName,
-				                 sizeof(ConfigureParams.Rom.szRomTurboFileName),
-				                 Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
-				File_ShrinkName(szDlgRomTurboName, ConfigureParams.Rom.szRomTurboFileName, sizeof(szDlgRomTurboName)-1);
+				FileName_MakePathBuf(ConfigureParams.Rom.szRomTurboFileName,
+				                     sizeof(ConfigureParams.Rom.szRomTurboFileName),
+				                     Paths_GetDataDir(), "Rev_3.3_v74", "BIN");
+				FileName_Shrink(szDlgRomTurboName, ConfigureParams.Rom.szRomTurboFileName, sizeof(szDlgRomTurboName)-1);
 				break;
 				
 			case DLGROM_ROMTURBO_BROWSE:

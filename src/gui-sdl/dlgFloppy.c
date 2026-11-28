@@ -10,7 +10,7 @@ const char DlgFloppy_fileid[] = "Previous dlgFloppy.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "floppy.h"
 
 
@@ -91,7 +91,7 @@ void DlgFloppy_Main(void)
 	
 	/* Floppy disk image: */
 	if (ConfigureParams.Floppy.drive[0].bDriveConnected && ConfigureParams.Floppy.drive[0].bDiskInserted) {
-		File_ShrinkName(dlgname_flp[0], ConfigureParams.Floppy.drive[0].szImageName,
+		FileName_Shrink(dlgname_flp[0], ConfigureParams.Floppy.drive[0].szImageName,
 						flpdlg[FLPDLG_DISKNAME0].w);
 		flpdlg[FLPDLG_INSERT0].txt = "Eject";
 	} else {
@@ -101,7 +101,7 @@ void DlgFloppy_Main(void)
 	flpdlg[FLPDLG_DISKNAME0].txt = dlgname_flp[0];
 #if DUAL_FLOPPY_DRIVE
 	if (ConfigureParams.Floppy.drive[1].bDriveConnected && ConfigureParams.Floppy.drive[1].bDiskInserted) {
-		File_ShrinkName(dlgname_flp[1], ConfigureParams.Floppy.drive[1].szImageName,
+		FileName_Shrink(dlgname_flp[1], ConfigureParams.Floppy.drive[1].szImageName,
 						flpdlg[FLPDLG_DISKNAME1].w);
 		flpdlg[FLPDLG_INSERT1].txt = "Eject";
 	} else {

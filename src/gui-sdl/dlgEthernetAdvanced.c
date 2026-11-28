@@ -11,6 +11,7 @@ const char DlgEthernetAdvanced_fileid[] = "Previous dlgEthernetAdvanced.c";
 #include "dialog.h"
 #include "sdlgui.h"
 #include "file.h"
+#include "filename.h"
 #include "paths.h"
 
 #if HAVE_PCAP
@@ -77,7 +78,7 @@ bool DlgEthernetAdvanced_ConfigurePCAP(void)
 #else
 			strcpy(name, dev->name);
 #endif
-			File_ShrinkName(pcap_list, name, PCAP_LIST_LEN);
+			FileName_Shrink(pcap_list, name, PCAP_LIST_LEN);
 			bNone = false;
 		} else {
 			snprintf(pcap_list, sizeof(pcap_list), "no interface found");

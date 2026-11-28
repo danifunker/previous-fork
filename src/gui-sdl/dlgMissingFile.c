@@ -12,7 +12,7 @@ const char DlgMissingFile_fileid[] = "Previous dlgMissingFile.c";
 #include "screen.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 
 
 /* Missing ROM dialog */
@@ -125,7 +125,7 @@ void DlgMissing_Rom(const char* type, char *imgname, const char *defname, bool *
 	snprintf(missingrom_alert, sizeof(missingrom_alert), "%s: ROM file not found!", type);
 	missingromdlg[DLGMISROM_ALERT].txt = missingrom_alert;
 	
-	File_ShrinkName(dlgname_missingrom, imgname, missingromdlg[DLGMISROM_NAME].w);
+	FileName_Shrink(dlgname_missingrom, imgname, missingromdlg[DLGMISROM_NAME].w);
 	
 	missingromdlg[DLGMISROM_NAME].txt = dlgname_missingrom;
 	
@@ -152,7 +152,7 @@ void DlgMissing_Rom(const char* type, char *imgname, const char *defname, bool *
 				break;
 			case DLGMISROM_DEFAULT:
 				snprintf(imgname, FILENAME_MAX, "%s", defname);
-				File_ShrinkName(dlgname_missingrom, imgname, missingromdlg[DLGMISROM_NAME].w);
+				FileName_Shrink(dlgname_missingrom, imgname, missingromdlg[DLGMISROM_NAME].w);
 				break;
 			case DLGMISROM_REMOVE:
 				*enabled = false;
@@ -198,7 +198,7 @@ void DlgMissing_Disk(const char* type, int num, char *imgname, bool *inserted, b
 	snprintf(missingdisk_disk, sizeof(missingdisk_disk), "%s %i:", type, num);
 	missingdiskdlg[DLGMISDSK_DRIVE].txt = missingdisk_disk;
 	
-	File_ShrinkName(dlgname_missingdisk, imgname, missingdiskdlg[DLGMISDSK_NAME].w);
+	FileName_Shrink(dlgname_missingdisk, imgname, missingdiskdlg[DLGMISDSK_NAME].w);
 	
 	missingdiskdlg[DLGMISDSK_NAME].txt = dlgname_missingdisk;
 	
@@ -262,7 +262,7 @@ void DlgMissing_Dir(const char* type, char *dirname, const char *defname)
 	snprintf(missingdir_dir, sizeof(missingdir_dir), "%s directory:", type);
 	missingdirdlg[DLGMISDIR_NAME].txt = missingdir_dir;
 	
-	File_ShrinkName(dlgname_missingdir, dirname, missingdirdlg[DLGMISDIR_NAME].w);
+	FileName_Shrink(dlgname_missingdir, dirname, missingdirdlg[DLGMISDIR_NAME].w);
 	
 	missingdirdlg[DLGMISDIR_NAME].txt = dlgname_missingdir;
 	
@@ -278,7 +278,7 @@ void DlgMissing_Dir(const char* type, char *dirname, const char *defname)
 				break;
 			case DLGMISDIR_DEFAULT:
 				snprintf(dirname, FILENAME_MAX, "%s", defname);
-				File_ShrinkName(dlgname_missingdir, dirname, missingdirdlg[DLGMISDIR_NAME].w);
+				FileName_Shrink(dlgname_missingdir, dirname, missingdirdlg[DLGMISDIR_NAME].w);
 				break;
 			case DLGMISDIR_QUIT:
 				bQuitProgram = true;

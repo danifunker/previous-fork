@@ -10,7 +10,7 @@ const char DlgNFS_fileid[] = "Previous dlgNFS.c";
 #include "configuration.h"
 #include "dialog.h"
 #include "sdlgui.h"
-#include "file.h"
+#include "filename.h"
 #include "str.h"
 
 
@@ -80,7 +80,7 @@ void DlgNFS(void)
 
 	/* NFS shared directories: */
 	for (i = 0; i < EN_MAX_SHARES; i++) {
-		File_ShrinkName(dlgnfs_path[i], ConfigureParams.Ethernet.nfs[i].szPathName,
+		FileName_Shrink(dlgnfs_path[i], ConfigureParams.Ethernet.nfs[i].szPathName,
 						nfsdlg[FROM_BUTTON(i,NFSDLG_PATH)].w);
 		nfsdlg[FROM_BUTTON(i,NFSDLG_PATH)].txt = dlgnfs_path[i];
 		if (i) {
